@@ -13,11 +13,12 @@
     --sq-dark: #769656;
     --sq-last-light: #f6f669;
     --sq-last-dark: #baca44;
-    --sq-sel: rgba(255, 255, 80, 0.55);
+    --sq-sel: rgba(255, 255, 80, 0.58);
     --bg-main: #1b1a17;
     --bg-card: #262421;
     --accent: #81b64c;
   }
+  * { box-sizing: border-box; }
   body {
     background: var(--bg-main);
     color: #f0f0f0;
@@ -29,7 +30,7 @@
   }
   .board-wrap {
     display: grid;
-    grid-template-columns: 18px 1fr;
+    grid-template-columns: 20px 1fr;
     gap: 8px;
     align-items: stretch;
   }
@@ -48,16 +49,29 @@
     bottom: 0;
     transition: height 0.35s cubic-bezier(.22,1,.36,1);
   }
-  .chess-grid {
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    grid-template-rows: repeat(8, 1fr);
-    aspect-ratio: 1 / 1;
+  .board-stage {
+    position: relative;
     width: 100%;
+    aspect-ratio: 1 / 1;
     border-radius: 8px;
     overflow: hidden;
     box-shadow: 0 10px 30px rgba(0,0,0,0.45);
     border: 2px solid #3a3733;
+  }
+  .chess-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: 100%;
+    height: 100%;
+  }
+  .arrow-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
   }
   .sq {
     position: relative;
@@ -85,7 +99,7 @@
     width: 28%;
     height: 28%;
     border-radius: 50%;
-    background: rgba(0,0,0,0.22);
+    background: rgba(0,0,0,0.24);
     pointer-events: none;
     z-index: 2;
   }
@@ -93,7 +107,7 @@
     position: absolute;
     inset: 5%;
     border-radius: 50%;
-    border: 5px solid rgba(0,0,0,0.22);
+    border: 5px solid rgba(0,0,0,0.24);
     pointer-events: none;
     z-index: 2;
   }
@@ -102,7 +116,6 @@
     z-index: 3;
     font-size: clamp(24px, 8.2vw, 44px);
     line-height: 1;
-    transition: transform 0.12s ease;
     pointer-events: none;
   }
   .piece.white-p {
@@ -133,13 +146,28 @@
   }
   .sq.light .coord-rank, .sq.light .coord-file { color: var(--sq-dark); }
   .sq.dark .coord-rank, .sq.dark .coord-file { color: var(--sq-light); }
+  .seg-btn {
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #302e2b;
+    color: #cfccc7;
+    border: 1px solid #423f3b;
+    transition: all 0.15s ease;
+  }
+  .seg-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: #93ca5c;
+  }
   .btn-ctrl {
     background: #302e2b;
     border: 1px solid #423f3b;
     color: #f0f0f0;
     border-radius: 10px;
-    padding: 9px 10px;
-    font-size: 13px;
+    padding: 9px 8px;
+    font-size: 12px;
     font-weight: 600;
     transition: transform 0.08s ease, background 0.15s ease;
   }
@@ -156,11 +184,22 @@
     transition: transform 0.08s ease, filter 0.15s ease;
   }
   .btn-primary:active { transform: translateY(1px); filter: brightness(0.95); }
+  .btn-hint {
+    background: #2f5e8f;
+    color: #fff;
+    border: 1px solid #4b82bd;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .btn-hint:active { transform: scale(0.98); }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body class="min-h-screen flex flex-col items-center px-3 py-3">
   <div class="w-full max-w-md flex flex-col gap-2.5">
-    <!-- Top Bar -->
+    <!-- Header -->
     <div class="flex items-center justify-between bg-[#262421] border border-[#3a3733] rounded-xl px-3 py-2">
       <div class="flex items-center gap-2">
         <span class="text-xl">♟️</span>
@@ -175,7 +214,29 @@
       </div>
     </div>
 
-    <!-- Alert Banner (Check / Mate / Draw) -->
+    <!-- Side & Mode Selector -->
+    <div class="bg-[#262421] border border-[#3a3733] rounded-xl p-2 flex flex-col gap-2">
+      <div class="grid grid-cols-2 gap-1.5">
+        <button id="playWhiteBtn" class="seg-btn active">♔ Играю белыми</button>
+        <button id="playBlackBtn" class="seg-btn">♚ Играю чёрными</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button id="modeAnalysisBtn" class="seg-btn active">🔍 Анализ и разбор</button>
+        <button id="modeVsAiBtn" class="seg-btn">🤖 Спарринг с ИИ</button>
+      </div>
+    </div>
+
+    <!-- Best Move / Analysis Card -->
+    <div id="bestMoveCard" class="bg-[#262421] border border-[#3a3733] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Рекомендация</div>
+        <div id="bestMoveText" class="text-sm font-bold text-[#a3d96c] truncate">Считаю лучший ход...</div>
+        <div id="moveQualityText" class="text-xs text-neutral-300"></div>
+      </div>
+      <button id="toggleArrowBtn" class="btn-hint shrink-0">🎯 Стрелка</button>
+    </div>
+
+    <!-- Alert Banner -->
     <div id="statusBanner" class="hidden rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide"></div>
 
     <!-- Opponent Strip -->
@@ -192,7 +253,16 @@
       <div class="eval-track">
         <div id="evalFill" class="eval-fill" style="height: 50%;"></div>
       </div>
-      <div id="board" class="chess-grid"></div>
+      <div class="board-stage">
+        <div id="board" class="chess-grid"></div>
+        <svg id="arrowLayer" class="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none">
+          <defs>
+            <marker id="arrowGreen" markerWidth="6" markerHeight="6" refX="3.5" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="#22a83a" />
+            </marker>
+          </defs>
+        </svg>
+      </div>
     </div>
 
     <!-- Player Strip -->
@@ -204,13 +274,13 @@
       <span id="bottomMat" class="text-neutral-400 font-semibold tabular-nums"></span>
     </div>
 
-    <!-- Send to Bot Button -->
+    <!-- Primary Action -->
     <button id="sendBtn" class="btn-primary w-full flex items-center justify-center gap-2">
       <span>📤</span>
-      <span id="sendBtnText">Отправить последний ход в бот</span>
+      <span id="sendBtnText">Отправить ход в бот</span>
     </button>
 
-    <!-- Controls Grid -->
+    <!-- Controls -->
     <div class="grid grid-cols-4 gap-2">
       <button id="undoBtn" class="btn-ctrl">↩️ Назад</button>
       <button id="flipBtn" class="btn-ctrl">🔁 Вид</button>
@@ -222,7 +292,7 @@
     <div class="bg-[#262421] border border-[#3a3733] rounded-xl p-2.5">
       <div class="flex items-center justify-between mb-1.5">
         <span class="text-xs font-semibold text-neutral-400 uppercase tracking-wider">История ходов</span>
-        <button id="copyPgnBtn" class="text-xs text-[#9ed36a] font-semibold hover:underline">Копировать PGN</button>
+        <button id="copyPgnBtn" class="text-xs text-[#9ed36a] font-semibold">Копировать PGN</button>
       </div>
       <div id="historyBox" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto text-xs text-neutral-300">
         <span class="text-neutral-500">Сделайте первый ход на доске</span>
@@ -245,41 +315,118 @@
 (function() {
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   if (tg) {
-    try {
-      tg.ready();
-      tg.expand();
-    } catch (e) {}
+    try { tg.ready(); tg.expand(); } catch (e) {}
   }
 
   const PIECE_GLYPHS = {
     wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
     bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚",
   };
-  const PIECE_VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const PIECE_VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+  const PIECE_MAT = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+  // Piece-square tables (from White's perspective, index 0 = a8 .. 63 = h1)
+  const PST_P = [
+     0,  0,  0,  0,  0,  0,  0,  0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+     5,  5, 10, 25, 25, 10,  5,  5,
+     0,  0,  0, 20, 20,  0,  0,  0,
+     5, -5,-10,  0,  0,-10, -5,  5,
+     5, 10, 10,-20,-20, 10, 10,  5,
+     0,  0,  0,  0,  0,  0,  0,  0
+  ];
+  const PST_N = [
+   -50,-40,-30,-30,-30,-30,-40,-50,
+   -40,-20,  0,  0,  0,  0,-20,-40,
+   -30,  0, 10, 15, 15, 10,  0,-30,
+   -30,  5, 15, 20, 20, 15,  5,-30,
+   -30,  0, 15, 20, 20, 15,  0,-30,
+   -30,  5, 10, 15, 15, 10,  5,-30,
+   -40,-20,  0,  5,  5,  0,-20,-40,
+   -50,-40,-30,-30,-30,-30,-40,-50
+  ];
+  const PST_B = [
+   -20,-10,-10,-10,-10,-10,-10,-20,
+   -10,  0,  0,  0,  0,  0,  0,-10,
+   -10,  0,  5, 10, 10,  5,  0,-10,
+   -10,  5,  5, 10, 10,  5,  5,-10,
+   -10,  0, 10, 10, 10, 10,  0,-10,
+   -10, 10, 10, 10, 10, 10, 10,-10,
+   -10,  5,  0,  0,  0,  0,  5,-10,
+   -20,-10,-10,-10,-10,-10,-10,-20
+  ];
+  const PST_R = [
+     0,  0,  0,  0,  0,  0,  0,  0,
+     5, 10, 10, 10, 10, 10, 10,  5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+     0,  0,  0,  5,  5,  0,  0,  0
+  ];
+  const PST_Q = [
+   -20,-10,-10, -5, -5,-10,-10,-20,
+   -10,  0,  0,  0,  0,  0,  0,-10,
+   -10,  0,  5,  5,  5,  5,  0,-10,
+    -5,  0,  5,  5,  5,  5,  0, -5,
+     0,  0,  5,  5,  5,  5,  0, -5,
+   -10,  5,  5,  5,  5,  5,  0,-10,
+   -10,  0,  5,  0,  0,  0,  0,-10,
+   -20,-10,-10, -5, -5,-10,-10,-20
+  ];
+  const PST_K = [
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -30,-40,-40,-50,-50,-40,-40,-30,
+   -20,-30,-30,-40,-40,-30,-30,-20,
+   -10,-20,-20,-20,-20,-20,-20,-10,
+    20, 20,  0,  0,  0,  0, 20, 20,
+    20, 30, 10,  0,  0, 10, 30, 20
+  ];
+  const PST = { p: PST_P, n: PST_N, b: PST_B, r: PST_R, q: PST_Q, k: PST_K };
+
   const THEMES = [
     { name: "Chess.com", light: "#eeeed2", dark: "#769656", llight: "#f6f669", ldark: "#baca44" },
     { name: "Классика", light: "#f0d9b5", dark: "#b58863", llight: "#cdd26a", ldark: "#aaa23a" },
     { name: "Океан", light: "#dee3e6", dark: "#8ca2ad", llight: "#9bc7ff", ldark: "#5d92cc" },
   ];
 
-  let game = new Chess();
-  let flipped = false;
-  let selected = null;
-  let legalTargets = [];
-  let themeIdx = 0;
-  let muted = false;
-  let pendingPromo = null;
-  let audioCtx = null;
-
   const boardEl = document.getElementById("board");
+  const arrowLayerEl = document.getElementById("arrowLayer");
   const turnStatusEl = document.getElementById("turnStatus");
   const statusBannerEl = document.getElementById("statusBanner");
   const evalBadgeEl = document.getElementById("evalBadge");
   const evalFillEl = document.getElementById("evalFill");
+  const bestMoveTextEl = document.getElementById("bestMoveText");
+  const moveQualityTextEl = document.getElementById("moveQualityText");
   const historyBoxEl = document.getElementById("historyBox");
   const toastEl = document.getElementById("toast");
   const promoModalEl = document.getElementById("promoModal");
   const promoChoicesEl = document.getElementById("promoChoices");
+
+  if (typeof Chess !== "function") {
+    statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold bg-red-700 text-white";
+    statusBannerEl.textContent = "Ошибка загрузки шахматного ядра. Проверьте интернет и обновите страницу.";
+    return;
+  }
+
+  let game = new Chess();
+  let playerColor = "w";   // "w" or "b"
+  let mode = "analysis";   // "analysis" or "ai"
+  let flipped = false;
+  let showArrow = true;
+  let selected = null;
+  let legalTargets = [];
+  let themeIdx = 0;
+  let muted = false;
+  let audioCtx = null;
+  let currentBest = null;  // { move, scoreCp }
+  let lastQuality = "";
+  let prevEvalCp = 0;
+  let aiTimer = null;
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -341,6 +488,138 @@
     root.setProperty("--sq-last-dark", t.ldark);
   }
 
+  // Static evaluation from White's perspective in centipawns
+  function evaluateBoard(g) {
+    if (g.in_checkmate()) {
+      return g.turn() === "w" ? -100000 : 100000;
+    }
+    if (g.in_draw() || g.in_stalemate() || g.in_threefold_repetition()) {
+      return 0;
+    }
+    const b = g.board();
+    let total = 0;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = b[r][c];
+        if (!p) continue;
+        const idx = p.color === "w" ? r * 8 + c : (7 - r) * 8 + c;
+        const val = PIECE_VAL[p.type] + PST[p.type][idx];
+        total += p.color === "w" ? val : -val;
+      }
+    }
+    return total;
+  }
+
+  function orderMoves(moves) {
+    return moves.sort((a, b) => {
+      const scoreA = (a.captured ? 10 * PIECE_VAL[a.captured] - PIECE_VAL[a.piece] : 0) + (a.promotion ? 800 : 0);
+      const scoreB = (b.captured ? 10 * PIECE_VAL[b.captured] - PIECE_VAL[b.piece] : 0) + (b.promotion ? 800 : 0);
+      return scoreB - scoreA;
+    });
+  }
+
+  function minimax(g, depth, alpha, beta, maximizing) {
+    if (depth === 0 || g.game_over()) {
+      return evaluateBoard(g);
+    }
+    const moves = orderMoves(g.moves({ verbose: true }));
+    if (maximizing) {
+      let best = -Infinity;
+      for (const m of moves) {
+        g.move(m);
+        const val = minimax(g, depth - 1, alpha, beta, false);
+        g.undo();
+        if (val > best) best = val;
+        if (val > alpha) alpha = val;
+        if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (const m of moves) {
+        g.move(m);
+        const val = minimax(g, depth - 1, alpha, beta, true);
+        g.undo();
+        if (val < best) best = val;
+        if (val < beta) beta = val;
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+
+  function findBestMove(g, depth) {
+    if (g.game_over()) return { move: null, scoreCp: evaluateBoard(g) };
+    const maximizing = g.turn() === "w";
+    const moves = orderMoves(g.moves({ verbose: true }));
+    if (!moves.length) return { move: null, scoreCp: 0 };
+
+    let bestMove = moves[0];
+    let bestScore = maximizing ? -Infinity : Infinity;
+    let alpha = -Infinity;
+    let beta = Infinity;
+
+    for (const m of moves) {
+      g.move(m);
+      const val = minimax(g, depth - 1, alpha, beta, !maximizing);
+      g.undo();
+      if (maximizing) {
+        if (val > bestScore) { bestScore = val; bestMove = m; }
+        if (val > alpha) alpha = val;
+      } else {
+        if (val < bestScore) { bestScore = val; bestMove = m; }
+        if (val < beta) beta = val;
+      }
+    }
+    return { move: bestMove, scoreCp: bestScore };
+  }
+
+  function classifyMoveLoss(lossCp) {
+    if (lossCp <= 15) return "★ Отличный ход";
+    if (lossCp <= 50) return "✓ Хороший ход";
+    if (lossCp <= 120) return "?! Неточность";
+    if (lossCp <= 250) return "? Ошибка";
+    return "?? Зевок";
+  }
+
+  function squareCenter(sq) {
+    const f = "abcdefgh".indexOf(sq[0]);
+    const r = parseInt(sq[1], 10) - 1;
+    const col = flipped ? 7 - f : f;
+    const row = flipped ? r : 7 - r;
+    return { x: col * 100 + 50, y: row * 100 + 50 };
+  }
+
+  function drawBestArrow() {
+    while (arrowLayerEl.children.length > 1) {
+      arrowLayerEl.removeChild(arrowLayerEl.lastChild);
+    }
+    if (!showArrow || !currentBest || !currentBest.move || game.game_over()) return;
+    const from = squareCenter(currentBest.move.from);
+    const to = squareCenter(currentBest.move.to);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const x1 = from.x + ux * 16;
+    const y1 = from.y + uy * 16;
+    const x2 = to.x - ux * 20;
+    const y2 = to.y - uy * 20;
+
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", x1);
+    line.setAttribute("y1", y1);
+    line.setAttribute("x2", x2);
+    line.setAttribute("y2", y2);
+    line.setAttribute("stroke", "#22a83a");
+    line.setAttribute("stroke-opacity", "0.86");
+    line.setAttribute("stroke-width", "18");
+    line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("marker-end", "url(#arrowGreen)");
+    arrowLayerEl.appendChild(line);
+  }
+
   function computeMaterial() {
     const b = game.board();
     const start = { p: 8, n: 2, b: 2, r: 2, q: 1 };
@@ -351,7 +630,7 @@
         const p = b[r][c];
         if (!p) continue;
         if (p.type !== "k") alive[p.color][p.type]++;
-        score += (p.color === "w" ? 1 : -1) * PIECE_VAL[p.type];
+        score += (p.color === "w" ? 1 : -1) * PIECE_MAT[p.type];
       }
     }
     const lostByW = [], lostByB = [];
@@ -375,6 +654,38 @@
       }
     }
     return null;
+  }
+
+  function formatEvalCp(cp) {
+    if (Math.abs(cp) >= 90000) return cp > 0 ? "M+" : "M-";
+    return (cp >= 0 ? "+" : "") + (cp / 100).toFixed(2);
+  }
+
+  function updateAnalysisUI() {
+    const depth = 2; // Fast & crisp on mobile
+    currentBest = findBestMove(game, depth);
+    const cp = currentBest.scoreCp;
+    prevEvalCp = cp;
+
+    // Eval bar from bottom perspective
+    const capped = Math.max(-800, Math.min(800, cp));
+    const whiteRatio = 0.5 + capped / 1600;
+    const displayRatio = flipped ? 1 - whiteRatio : whiteRatio;
+    evalFillEl.style.height = (displayRatio * 100).toFixed(1) + "%";
+    evalBadgeEl.textContent = formatEvalCp(cp);
+
+    if (game.in_checkmate()) {
+      bestMoveTextEl.textContent = "👑 Мат на доске!";
+    } else if (game.game_over()) {
+      bestMoveTextEl.textContent = "🤝 Партия окончена";
+    } else if (currentBest.move) {
+      const m = currentBest.move;
+      bestMoveTextEl.textContent = `Лучший ход: ${m.san} (${m.from}${m.to})`;
+    } else {
+      bestMoveTextEl.textContent = "Нет доступных ходов";
+    }
+    moveQualityTextEl.textContent = lastQuality;
+    drawBestArrow();
   }
 
   function render() {
@@ -430,42 +741,36 @@
       }
     }
 
-    // Status & Eval
     const { score, lostByW, lostByB } = computeMaterial();
     const isWhiteTurn = game.turn() === "w";
     turnStatusEl.textContent = game.game_over()
       ? "Партия окончена"
-      : (isWhiteTurn ? "Ход белых" : "Ход чёрных");
+      : (isWhiteTurn ? "Ход белых" : "Ход чёрных") + (mode === "ai" ? (game.turn() === playerColor ? " • Ваш ход" : " • Думает ИИ") : "");
 
     if (game.in_checkmate()) {
       const winner = isWhiteTurn ? "Чёрные" : "Белые";
       statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-red-600/90 text-white shadow-lg";
       statusBannerEl.textContent = "👑 ОБЪЯВЛЕН МАТ! Победили " + winner;
-      evalFillEl.style.height = isWhiteTurn ? "0%" : "100%";
-      evalBadgeEl.textContent = isWhiteTurn ? "M-" : "M+";
     } else if (game.in_stalemate()) {
       statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-amber-600/80 text-white";
       statusBannerEl.textContent = "🤝 ПАТ! Ничья.";
-      evalFillEl.style.height = "50%";
-      evalBadgeEl.textContent = "0.00";
     } else if (game.in_draw()) {
       statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-neutral-600 text-white";
       statusBannerEl.textContent = "🤝 Ничья";
-      evalFillEl.style.height = "50%";
-      evalBadgeEl.textContent = "0.00";
     } else if (inCheck) {
       statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-orange-600/90 text-white";
       statusBannerEl.textContent = "⚠️ ШАХ!";
-      updateEvalBar(score);
     } else {
       statusBannerEl.className = "hidden";
-      updateEvalBar(score);
     }
 
-    // Material strips
     const topIsBlack = !flipped;
-    document.getElementById("topLabel").textContent = topIsBlack ? "Чёрные" : "Белые";
-    document.getElementById("bottomLabel").textContent = topIsBlack ? "Белые" : "Чёрные";
+    document.getElementById("topLabel").textContent = topIsBlack
+      ? (playerColor === "b" ? "Чёрные (вы)" : "Чёрные")
+      : (playerColor === "w" ? "Белые (вы)" : "Белые");
+    document.getElementById("bottomLabel").textContent = topIsBlack
+      ? (playerColor === "w" ? "Белые (вы)" : "Белые")
+      : (playerColor === "b" ? "Чёрные (вы)" : "Чёрные");
     document.getElementById("topCaptured").textContent = topIsBlack ? lostByW : lostByB;
     document.getElementById("bottomCaptured").textContent = topIsBlack ? lostByB : lostByW;
     const topDiff = topIsBlack ? -score : score;
@@ -473,7 +778,6 @@
     document.getElementById("topMat").textContent = topDiff > 0 ? `+${topDiff}` : "";
     document.getElementById("bottomMat").textContent = botDiff > 0 ? `+${botDiff}` : "";
 
-    // History
     const sanHist = game.history();
     if (!sanHist.length) {
       historyBoxEl.innerHTML = '<span class="text-neutral-500">Сделайте первый ход на доске</span>';
@@ -489,42 +793,55 @@
       historyBoxEl.scrollTop = historyBoxEl.scrollHeight;
     }
 
-    const sendBtnText = document.getElementById("sendBtnText");
-    sendBtnText.textContent = lastMove
+    document.getElementById("sendBtnText").textContent = lastMove
       ? `Отправить ход «${lastMove.san}» в бот`
       : "Сделайте ход для отправки в бот";
+
+    updateAnalysisUI();
   }
 
-  function updateEvalBar(materialScore) {
-    const ratio = Math.max(0.05, Math.min(0.95, 0.5 + materialScore / 18));
-    const displayRatio = flipped ? 1 - ratio : ratio;
-    evalFillEl.style.height = (displayRatio * 100).toFixed(1) + "%";
-    evalBadgeEl.textContent = materialScore === 0 ? "0.00" : (materialScore > 0 ? `+${materialScore}.0` : `${materialScore}.0`);
+  function scheduleAiMove() {
+    clearTimeout(aiTimer);
+    if (mode !== "ai" || game.game_over() || game.turn() === playerColor) return;
+    aiTimer = setTimeout(() => {
+      const best = findBestMove(game, 2);
+      if (best && best.move) {
+        executeMove(best.move, true);
+      }
+    }, 320);
   }
 
-  function executeMove(moveCfg) {
+  function executeMove(moveCfg, isAi = false) {
+    const moverColor = game.turn();
+    const beforeCp = prevEvalCp;
     const res = game.move(moveCfg);
     selected = null;
     legalTargets = [];
     if (!res) return;
+
+    const afterEval = evaluateBoard(game);
+    const delta = moverColor === "w" ? (beforeCp - afterEval) : (afterEval - beforeCp);
+    const loss = Math.max(0, delta);
+    lastQuality = (isAi ? "ИИ: " : "Прошлый ход: ") + `${res.san} — ${classifyMoveLoss(loss)}`;
+
     if (game.in_checkmate()) playSound("mate");
     else if (game.in_check()) playSound("check");
     else if (res.captured) playSound("capture");
     else playSound("move");
+
     render();
+    if (!isAi) scheduleAiMove();
   }
 
   function openPromoModal(from, to, color) {
-    pendingPromo = { from, to };
     promoChoicesEl.innerHTML = "";
     for (const pt of ["q", "r", "b", "n"]) {
       const b = document.createElement("button");
-      b.className = "w-12 h-12 rounded-xl bg-[#34322e] border border-[#524e49] text-3xl flex items-center justify-center active:scale-95";
+      b.className = "w-12 h-12 rounded-xl bg-[#34322e] border border-[#524e49] text-3xl flex items-center justify-center";
       b.textContent = PIECE_GLYPHS[color + pt];
       b.addEventListener("click", () => {
         promoModalEl.classList.add("hidden");
-        executeMove({ from, to, promotion: pt });
-        pendingPromo = null;
+        executeMove({ from, to, promotion: pt }, false);
       });
       promoChoicesEl.appendChild(b);
     }
@@ -533,6 +850,7 @@
 
   function onSquareClick(sq) {
     if (game.game_over()) return;
+    if (mode === "ai" && game.turn() !== playerColor) return;
     const clickedPiece = game.get(sq);
 
     if (selected) {
@@ -541,7 +859,7 @@
         if (matches.some(m => m.promotion)) {
           openPromoModal(selected, sq, game.turn());
         } else {
-          executeMove({ from: selected, to: sq });
+          executeMove({ from: selected, to: sq }, false);
         }
         return;
       }
@@ -564,14 +882,67 @@
     }
   }
 
+  function syncModeButtons() {
+    document.getElementById("playWhiteBtn").classList.toggle("active", playerColor === "w");
+    document.getElementById("playBlackBtn").classList.toggle("active", playerColor === "b");
+    document.getElementById("modeAnalysisBtn").classList.toggle("active", mode === "analysis");
+    document.getElementById("modeVsAiBtn").classList.toggle("active", mode === "ai");
+  }
+
+  document.getElementById("playWhiteBtn").addEventListener("click", () => {
+    playerColor = "w";
+    flipped = false;
+    syncModeButtons();
+    render();
+    scheduleAiMove();
+    showToast("Вы играете белыми");
+  });
+
+  document.getElementById("playBlackBtn").addEventListener("click", () => {
+    playerColor = "b";
+    flipped = true;
+    syncModeButtons();
+    render();
+    scheduleAiMove();
+    showToast("Вы играете чёрными");
+  });
+
+  document.getElementById("modeAnalysisBtn").addEventListener("click", () => {
+    clearTimeout(aiTimer);
+    mode = "analysis";
+    showArrow = true;
+    syncModeButtons();
+    render();
+    showToast("Режим анализа");
+  });
+
+  document.getElementById("modeVsAiBtn").addEventListener("click", () => {
+    mode = "ai";
+    syncModeButtons();
+    render();
+    scheduleAiMove();
+    showToast("Спарринг против ИИ");
+  });
+
+  document.getElementById("toggleArrowBtn").addEventListener("click", () => {
+    showArrow = !showArrow;
+    drawBestArrow();
+    showToast(showArrow ? "Стрелка включена" : "Стрелка скрыта");
+  });
+
   document.getElementById("undoBtn").addEventListener("click", () => {
-    const u = game.undo();
+    clearTimeout(aiTimer);
+    if (mode === "ai" && game.history().length >= 2) {
+      game.undo();
+      game.undo();
+    } else {
+      game.undo();
+    }
     selected = null;
     legalTargets = [];
-    if (u) {
-      render();
-      showToast("Ход отменён");
-    }
+    lastQuality = "";
+    render();
+    showToast("Ход отменён");
   });
 
   document.getElementById("flipBtn").addEventListener("click", () => {
@@ -586,10 +957,13 @@
   });
 
   document.getElementById("newBtn").addEventListener("click", () => {
+    clearTimeout(aiTimer);
     game = new Chess();
     selected = null;
     legalTargets = [];
+    lastQuality = "";
     render();
+    scheduleAiMove();
     showToast("Новая партия");
   });
 
@@ -612,7 +986,7 @@
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand("copy"); showToast("PGN скопирован"); } catch (e) { showToast("Не удалось скопировать"); }
+    try { document.execCommand("copy"); showToast("Скопировано"); } catch (e) { showToast("Не удалось скопировать"); }
     ta.remove();
   }
 
@@ -627,6 +1001,7 @@
       move: last.san,
       uci: last.from + last.to + (last.promotion || ""),
       fen: game.fen(),
+      color: playerColor,
     });
     if (tg && typeof tg.sendData === "function") {
       try {
@@ -636,10 +1011,11 @@
       } catch (e) {}
     }
     fallbackCopy(last.san);
-    showToast("В превью ход «" + last.san + "» скопирован");
+    showToast("Ход «" + last.san + "» скопирован");
   });
 
   applyTheme();
+  syncModeButtons();
   render();
 })();
 </script>
