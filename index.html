@@ -3,310 +3,566 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Chess Mini App</title>
+<title>Chess Studio Pro</title>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
 <style>
   :root {
-    --sq-light: #eeeed2;
-    --sq-dark: #769656;
-    --sq-last-light: #f6f669;
-    --sq-last-dark: #baca44;
-    --sq-sel: rgba(255, 255, 80, 0.58);
-    --bg-main: #1b1a17;
-    --bg-card: #262421;
+    --sq-light: #ebecd0;
+    --sq-dark: #739552;
+    --sq-last-light: #f5f682;
+    --sq-last-dark: #b9ca43;
+    --bg-main: #2a2826;
+    --bg-card: #21201d;
     --accent: #81b64c;
+    --accent-dark: #5d9948;
   }
   * { box-sizing: border-box; }
   body {
     background: var(--bg-main);
-    color: #f0f0f0;
-    font-family: Inter, system-ui, -apple-system, sans-serif;
+    color: #f5f5f5;
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     margin: 0;
     padding: 0;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
+  .hidden { display: none !important; }
   .board-wrap {
     display: grid;
-    grid-template-columns: 20px 1fr;
-    gap: 8px;
+    grid-template-columns: 22px 1fr;
+    gap: 7px;
     align-items: stretch;
   }
   .eval-track {
-    background: #2b2926;
-    border-radius: 6px;
+    background: #3d3b38;
+    border-radius: 5px;
     overflow: hidden;
     position: relative;
-    border: 1px solid #3d3a36;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
   }
   .eval-fill {
-    background: #f2f2f2;
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    background: #f5f5f5;
+    position: absolute; left: 0; right: 0; bottom: 0;
     transition: height 0.35s cubic-bezier(.22,1,.36,1);
   }
+  .eval-label-top, .eval-label-bot {
+    position: absolute; left: 0; right: 0; text-align: center;
+    font-size: 7.5px; font-weight: 800; z-index: 3; pointer-events: none; line-height: 1;
+  }
+  .eval-label-top { top: 4px; color: #f5f5f5; }
+  .eval-label-bot { bottom: 4px; color: #21201d; }
   .board-stage {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 1 / 1;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
-    border: 2px solid #3a3733;
+    position: relative; width: 100%; aspect-ratio: 1 / 1;
+    border-radius: 8px; overflow: hidden;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    transition: box-shadow 0.25s ease;
+  }
+  .board-stage.fx-glow {
+    box-shadow: 0 0 24px rgba(129, 182, 76, 0.55), 0 12px 32px rgba(0,0,0,0.55);
+  }
+  .board-stage.fx-gloss .sq::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.14) 0%, transparent 55%, rgba(0,0,0,0.07) 100%);
+    pointer-events: none; z-index: 1;
+  }
+  .board-stage.fx-wood .sq::after {
+    content: ""; position: absolute; inset: 0;
+    background-image:
+      repeating-linear-gradient(90deg, rgba(45,25,10,0.05) 0px, rgba(45,25,10,0.05) 2px, transparent 2px, transparent 7px),
+      repeating-linear-gradient(88deg, rgba(255,235,210,0.04) 0px, rgba(255,235,210,0.04) 3px, transparent 3px, transparent 11px);
+    pointer-events: none; z-index: 1;
+  }
+  .anim-layer {
+    position: absolute; inset: 0; pointer-events: none; z-index: 8; overflow: hidden;
+  }
+  .anim-piece {
+    position: absolute; width: 12.5%; height: 12.5%;
+    display: flex; align-items: center; justify-content: center;
+    will-change: transform;
+    transition: transform 165ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #gameScreen, #startScreen, #styleModal, #analysisModal, #promoModal {
+    will-change: transform, opacity;
+    animation: fadeSlideIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  }
+  .sq { transition: background-color 110ms ease; }
+  .piece-svg { will-change: transform; filter: none; }
+  .seg-btn, .btn-ctrl, .btn-hint, .btn-primary, .menu-card {
+    transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease, border-color 120ms ease;
+    will-change: transform;
   }
   .chess-grid {
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    grid-template-rows: repeat(8, 1fr);
-    width: 100%;
-    height: 100%;
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+    width: 100%; height: 100%;
   }
   .arrow-layer {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 5;
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 5;
   }
   .sq {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
+    position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer;
   }
   .sq.light { background: var(--sq-light); }
   .sq.dark { background: var(--sq-dark); }
   .sq.last.light { background: var(--sq-last-light); }
   .sq.last.dark { background: var(--sq-last-dark); }
-  .sq.selected::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--sq-sel);
-    pointer-events: none;
+  .sq.selected {
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 110, 0.92);
+    background: var(--sq-last-dark) !important;
   }
+  .sq.light.selected { background: var(--sq-last-light) !important; }
   .sq.check-king {
-    background: radial-gradient(circle, #ff3b30 0%, #c01818 65%, transparent 100%) !important;
+    background: radial-gradient(circle, #ff453a 0%, #c91d1d 68%, transparent 100%) !important;
   }
   .dot {
-    position: absolute;
-    width: 28%;
-    height: 28%;
-    border-radius: 50%;
-    background: rgba(0,0,0,0.24);
-    pointer-events: none;
-    z-index: 2;
+    position: absolute; width: 28%; height: 28%; border-radius: 50%;
+    background: rgba(0,0,0,0.18); pointer-events: none; z-index: 2;
   }
   .ring {
-    position: absolute;
-    inset: 5%;
-    border-radius: 50%;
-    border: 5px solid rgba(0,0,0,0.24);
-    pointer-events: none;
-    z-index: 2;
+    position: absolute; inset: 7%; border-radius: 50%;
+    border: 4.5px solid rgba(0,0,0,0.18); pointer-events: none; z-index: 2;
   }
-  .piece {
-    position: relative;
-    z-index: 3;
-    font-size: clamp(24px, 8.2vw, 44px);
-    line-height: 1;
-    pointer-events: none;
+  .piece-svg {
+    position: relative; z-index: 3; width: 88%; height: 88%;
+    pointer-events: none; filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,0.22));
   }
-  .piece.white-p {
-    color: #ffffff;
-    text-shadow: 0 1px 0 #1f1f1f, 0 -1px 0 #1f1f1f, 1px 0 0 #1f1f1f, -1px 0 0 #1f1f1f, 0 2px 4px rgba(0,0,0,0.45);
+  .piece-svg.style-neon {
+    filter: drop-shadow(0 0 4px rgba(56,189,248,0.8));
   }
-  .piece.black-p {
-    color: #1c1c1c;
-    text-shadow: 0 0 1px rgba(255,255,255,0.45), 0 2px 4px rgba(0,0,0,0.35);
+  .piece-glyph {
+    position: relative; z-index: 3; font-size: clamp(24px, 8vw, 42px);
+    line-height: 1; pointer-events: none;
+  }
+  .piece-glyph.wp {
+    color: #fff;
+    text-shadow: 0 1px 0 #111, 0 -1px 0 #111, 1px 0 0 #111, -1px 0 0 #111, 0 2px 3px rgba(0,0,0,0.4);
+  }
+  .piece-glyph.bp {
+    color: #181818;
+    text-shadow: 0 0 1px rgba(255,255,255,0.4), 0 2px 3px rgba(0,0,0,0.35);
+  }
+  .sq-badge {
+    position: absolute; top: -1px; right: -1px;
+    min-width: 17px; height: 17px; padding: 0 3px; border-radius: 999px;
+    color: #fff; font-size: 9px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 6; box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    border: 1.5px solid rgba(255,255,255,0.85); pointer-events: none;
   }
   .coord-rank {
-    position: absolute;
-    top: 2px;
-    left: 3px;
-    font-size: 9px;
-    font-weight: 700;
-    opacity: 0.72;
-    pointer-events: none;
+    position: absolute; top: 2px; left: 3px; font-size: 8.5px; font-weight: 800; pointer-events: none; line-height: 1; z-index: 2;
   }
   .coord-file {
-    position: absolute;
-    bottom: 1px;
-    right: 3px;
-    font-size: 9px;
-    font-weight: 700;
-    opacity: 0.72;
-    pointer-events: none;
+    position: absolute; bottom: 2px; right: 3px; font-size: 8.5px; font-weight: 800; pointer-events: none; line-height: 1; z-index: 2;
   }
   .sq.light .coord-rank, .sq.light .coord-file { color: var(--sq-dark); }
   .sq.dark .coord-rank, .sq.dark .coord-file { color: var(--sq-light); }
+  .avatar {
+    width: 26px; height: 26px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+  }
   .seg-btn {
-    padding: 7px 10px;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    background: #302e2b;
-    color: #cfccc7;
-    border: 1px solid #423f3b;
-    transition: all 0.15s ease;
+    padding: 7px 9px; border-radius: 8px; font-size: 12px; font-weight: 700;
+    background: #33312d; color: #cbc8c2; border: 1px solid #44413c;
   }
   .seg-btn.active {
-    background: var(--accent);
-    color: #fff;
-    border-color: #93ca5c;
+    background: var(--accent); color: #fff; border-color: #93ca5c;
+    box-shadow: 0 2px 0 var(--accent-dark);
   }
   .btn-ctrl {
-    background: #302e2b;
-    border: 1px solid #423f3b;
-    color: #f0f0f0;
-    border-radius: 10px;
-    padding: 9px 8px;
-    font-size: 12px;
-    font-weight: 600;
-    transition: transform 0.08s ease, background 0.15s ease;
+    background: #33312d; border: 1px solid #44413c; color: #f2f2f2;
+    border-radius: 8px; padding: 8px 5px; font-size: 11.5px; font-weight: 700;
   }
-  .btn-ctrl:active { transform: scale(0.96); background: #3c3935; }
-  .btn-primary {
-    background: var(--accent);
-    color: #fff;
-    border: none;
-    border-radius: 10px;
-    padding: 11px 14px;
-    font-size: 14px;
-    font-weight: 700;
-    box-shadow: 0 3px 0 #5b8930;
-    transition: transform 0.08s ease, filter 0.15s ease;
-  }
-  .btn-primary:active { transform: translateY(1px); filter: brightness(0.95); }
+  .btn-ctrl:active { transform: scale(0.96); background: #413e39; }
   .btn-hint {
-    background: #2f5e8f;
-    color: #fff;
-    border: 1px solid #4b82bd;
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 13px;
-    font-weight: 700;
+    background: linear-gradient(180deg, #2ca9c9 0%, #1d86a3 100%);
+    color: #fff; border: none; border-radius: 8px;
+    padding: 8.5px 11px; font-size: 12px; font-weight: 800;
+    box-shadow: 0 2px 0 #14637a;
   }
-  .btn-hint:active { transform: scale(0.98); }
-  .hidden { display: none !important; }
+  .btn-primary {
+    background: var(--accent); color: #fff; border: none;
+    border-radius: 10px; padding: 11px 14px; font-size: 14px; font-weight: 800;
+    box-shadow: 0 3px 0 var(--accent-dark);
+  }
+  .btn-primary:active { transform: translateY(1px); }
+  .menu-card {
+    background: #21201d; border: 1px solid #3c3a36; border-radius: 14px;
+    padding: 14px; transition: transform 0.1s ease, border-color 0.15s ease;
+    cursor: pointer; text-align: left; width: 100%;
+  }
+  .menu-card:active { transform: scale(0.985); border-color: var(--accent); }
+  .swatch {
+    width: 24px; height: 24px; border-radius: 6px; overflow: hidden;
+    display: grid; grid-template-columns: 1fr 1fr; border: 2px solid transparent;
+  }
+  .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .sparkle-layer {
+    position: absolute; inset: 0; pointer-events: none; z-index: 10; overflow: hidden;
+  }
+  .confetti {
+    position: absolute; width: 8px; height: 8px; border-radius: 2px;
+    animation: fall 1.8s ease-out forwards;
+  }
+  @keyframes fall {
+    0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(360px) rotate(520deg); opacity: 0; }
+  }
 </style>
 </head>
-<body class="min-h-screen flex flex-col items-center px-3 py-3">
+<body class="min-h-screen flex flex-col items-center px-3 py-2.5">
   <div class="w-full max-w-md flex flex-col gap-2.5">
-    <!-- Header -->
-    <div class="flex items-center justify-between bg-[#262421] border border-[#3a3733] rounded-xl px-3 py-2">
-      <div class="flex items-center gap-2">
-        <span class="text-xl">♟️</span>
-        <div>
-          <div class="text-sm font-bold leading-tight">Chess Mini App</div>
-          <div id="turnStatus" class="text-xs text-neutral-400">Ход белых</div>
+
+    <!-- ===== START SCREEN (MENU) ===== -->
+    <div id="startScreen" class="flex flex-col gap-3">
+      <div class="bg-[#21201d] rounded-2xl p-5 text-center border border-[#3a3834] shadow-xl">
+        <div class="w-14 h-14 mx-auto mb-2.5 rounded-2xl bg-[#81b64c] flex items-center justify-center text-3xl text-white shadow-lg">♞</div>
+        <h1 class="text-xl font-black tracking-tight">Chess Studio Pro</h1>
+        <p class="text-xs text-neutral-400 mt-1">Выберите режим, цвет и стиль оформления</p>
+      </div>
+
+      <!-- Color Choice for Menu -->
+      <div class="bg-[#21201d] rounded-xl p-2.5 border border-[#3a3834]">
+        <div class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider mb-1.5 px-1">Ваш цвет</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="menuWhiteBtn" class="seg-btn active">♔ За белых</button>
+          <button id="menuBlackBtn" class="seg-btn">♚ За чёрных</button>
         </div>
       </div>
-      <div class="flex items-center gap-1.5">
-        <span id="evalBadge" class="px-2 py-0.5 rounded-md bg-[#34322e] text-xs font-bold tabular-nums">0.00</span>
-        <button id="soundBtn" class="px-2 py-1 rounded-lg bg-[#34322e] text-sm" title="Звук">🔊</button>
+
+      <!-- Bot Level -->
+      <div class="bg-[#21201d] rounded-xl p-2.5 border border-[#3a3834]">
+        <div class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider mb-1.5 px-1">Уровень бота</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="lvl1Btn" class="seg-btn">Новичок</button>
+          <button id="lvl2Btn" class="seg-btn active">Средний</button>
+          <button id="lvl3Btn" class="seg-btn">Сложный</button>
+        </div>
+      </div>
+
+      <!-- Time Control -->
+      <div class="bg-[#21201d] rounded-xl p-2.5 border border-[#3a3834]">
+        <div class="text-[11px] font-bold text-neutral-400 uppercase tracking-wider mb-1.5 px-1">Шахматные часы</div>
+        <div class="grid grid-cols-5 gap-1">
+          <button id="tc0Btn" class="seg-btn active !px-1 !text-[11px]">Без</button>
+          <button id="tc1Btn" class="seg-btn !px-1 !text-[11px]">1+0</button>
+          <button id="tc2Btn" class="seg-btn !px-1 !text-[11px]">3+2</button>
+          <button id="tc3Btn" class="seg-btn !px-1 !text-[11px]">5+0</button>
+          <button id="tc4Btn" class="seg-btn !px-1 !text-[11px]">10+0</button>
+        </div>
+      </div>
+
+      <!-- Mode Cards -->
+      <button id="startAiBtn" class="menu-card flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-[#81b64c]/20 border border-[#81b64c]/50 flex items-center justify-center text-2xl">🤖</div>
+        <div>
+          <div class="text-sm font-extrabold">Игра с ботом</div>
+          <div class="text-xs text-neutral-400">Тренировочная партия против встроенного ИИ</div>
+        </div>
+      </button>
+
+      <button id="startSelfBtn" class="menu-card flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-[#38bdf8]/20 border border-[#38bdf8]/50 flex items-center justify-center text-2xl">♟️</div>
+        <div>
+          <div class="text-sm font-extrabold">Игра с самим собой</div>
+          <div class="text-xs text-neutral-400">Свободная доска для разбора дебютов и тактики</div>
+        </div>
+      </button>
+
+      <button id="startAnalyzeBtn" class="menu-card flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-[#1baca6]/20 border border-[#1baca6]/50 flex items-center justify-center text-2xl">📊</div>
+        <div>
+          <div class="text-sm font-extrabold">Анализ партии</div>
+          <div class="text-xs text-neutral-400">Загрузить PGN, посчитать точность и ошибки</div>
+        </div>
+      </button>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="startPuzzlesBtn" class="menu-card !p-3 flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-[#f7c631]/20 border border-[#f7c631]/50 flex items-center justify-center text-lg shrink-0">🧩</div>
+          <div>
+            <div class="text-xs font-extrabold">Задачи</div>
+            <div class="text-[10px] text-neutral-400">Тактика и маты</div>
+          </div>
+        </button>
+        <button id="startFenBtn" class="menu-card !p-3 flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-[#a855f7]/20 border border-[#a855f7]/50 flex items-center justify-center text-lg shrink-0">🧪</div>
+          <div>
+            <div class="text-xs font-extrabold">FEN</div>
+            <div class="text-[10px] text-neutral-400">Своя позиция</div>
+          </div>
+        </button>
       </div>
     </div>
 
-    <!-- Side & Mode Selector -->
-    <div class="bg-[#262421] border border-[#3a3733] rounded-xl p-2 flex flex-col gap-2">
-      <div class="grid grid-cols-2 gap-1.5">
-        <button id="playWhiteBtn" class="seg-btn active">♔ Играю белыми</button>
-        <button id="playBlackBtn" class="seg-btn">♚ Играю чёрными</button>
+    <!-- ===== GAME / ANALYSIS SCREEN ===== -->
+    <div id="gameScreen" class="hidden flex flex-col gap-2">
+      <!-- Header -->
+      <div class="flex items-center justify-between bg-[#21201d] rounded-xl px-2.5 py-2 shadow">
+        <div class="flex items-center gap-2">
+          <button id="backMenuBtn" class="px-2 py-1 rounded-lg bg-[#33312d] text-xs font-bold">← Меню</button>
+          <div>
+            <div id="modeTitle" class="text-xs font-extrabold leading-tight">Игра с ботом</div>
+            <div id="turnStatus" class="text-[10.5px] text-neutral-400 font-semibold">Ход белых</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="sfBadge" class="px-1.5 py-0.5 rounded bg-[#33312d] text-[10px] font-extrabold text-amber-300" title="Статус движка">SF…</span>
+          <span id="evalBadge" class="px-2 py-0.5 rounded bg-[#f5f5f5] text-[#21201d] text-xs font-extrabold tabular-nums">0.00</span>
+          <button id="soundBtn" class="px-2 py-1 rounded-md bg-[#33312d] text-xs" title="Звук">🔊</button>
+        </div>
       </div>
-      <div class="grid grid-cols-2 gap-1.5">
-        <button id="modeAnalysisBtn" class="seg-btn active">🔍 Анализ и разбор</button>
-        <button id="modeVsAiBtn" class="seg-btn">🤖 Спарринг с ИИ</button>
+
+      <!-- Move Review / Hint Card -->
+      <div class="bg-[#21201d] rounded-xl px-2.5 py-2 shadow flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <div id="qualityBadge" class="w-9 h-9 rounded-full flex items-center justify-center font-black text-sm text-white shrink-0 bg-[#3a3834]">♟</div>
+            <div class="min-w-0">
+              <div id="moveReviewTitle" class="text-sm font-extrabold truncate text-neutral-100">Сделайте ход</div>
+              <div id="moveReviewSub" class="text-[10.5px] text-neutral-400 truncate">Нажмите «Подсказка» для MultiPV 3</div>
+            </div>
+          </div>
+          <button id="hintBtn" class="btn-hint shrink-0">💡 SF 19</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#302e2a]">
+          <span class="text-[10px] font-bold text-neutral-400 uppercase">Время расчёта:</span>
+          <div class="flex gap-1">
+            <button id="sfTime0Btn" class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#33312d] text-neutral-300">0.3 с</button>
+            <button id="sfTime1Btn" class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#81b64c] text-white">1 с</button>
+            <button id="sfTime2Btn" class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#33312d] text-neutral-300">3 с</button>
+          </div>
+        </div>
+        <div id="multiPvBox" class="hidden flex flex-col gap-1 pt-1 border-t border-[#302e2a] text-[10.5px]"></div>
       </div>
-    </div>
 
-    <!-- Best Move / Analysis Card -->
-    <div id="bestMoveCard" class="bg-[#262421] border border-[#3a3733] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-      <div class="min-w-0">
-        <div class="text-[11px] uppercase tracking-wider text-neutral-400 font-semibold">Рекомендация</div>
-        <div id="bestMoveText" class="text-sm font-bold text-[#a3d96c] truncate">Считаю лучший ход...</div>
-        <div id="moveQualityText" class="text-xs text-neutral-300"></div>
+      <!-- Opening Badge -->
+      <div id="openingBar" class="hidden bg-[#21201d] border border-[#383532] rounded-xl px-3 py-1.5 flex flex-col gap-0.5 cursor-pointer">
+        <div class="flex items-center justify-between gap-2">
+          <span id="openingName" class="text-xs font-extrabold text-[#f7c631] truncate">📖 Дебют</span>
+          <span class="text-[10px] text-neutral-400 shrink-0">план ▾</span>
+        </div>
+        <div id="openingPlan" class="hidden text-[11px] text-neutral-300 leading-snug pt-0.5"></div>
       </div>
-      <button id="toggleArrowBtn" class="btn-hint shrink-0">🎯 Стрелка</button>
-    </div>
 
-    <!-- Alert Banner -->
-    <div id="statusBanner" class="hidden rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide"></div>
-
-    <!-- Opponent Strip -->
-    <div class="flex items-center justify-between px-1 text-xs">
-      <div class="flex items-center gap-2">
-        <span id="topLabel" class="font-semibold text-neutral-200">Чёрные</span>
-        <span id="topCaptured" class="tracking-tight text-sm opacity-90"></span>
+      <!-- Puzzle Bar -->
+      <div id="puzzleBar" class="hidden bg-[#2c2618] border border-[#f7c631]/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="puzzleTitle" class="text-xs font-extrabold text-[#f7c631]">🧩 Задача 1</div>
+          <div id="puzzleDesc" class="text-[10.5px] text-neutral-200 truncate">Найдите лучший ход!</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span id="puzzleStreak" class="px-2 py-0.5 rounded bg-[#f7c631]/20 text-[#f7c631] text-[10px] font-black">🔥 0</span>
+          <button id="nextPuzzleBtn" class="px-2 py-1 rounded bg-[#f7c631] text-[#1f1e1b] text-[10px] font-black">Дальше →</button>
+        </div>
       </div>
-      <span id="topMat" class="text-neutral-400 font-semibold tabular-nums"></span>
-    </div>
 
-    <!-- Board + Eval Bar -->
-    <div class="board-wrap">
-      <div class="eval-track">
-        <div id="evalFill" class="eval-fill" style="height: 50%;"></div>
+      <!-- Status Banner -->
+      <div id="statusBanner" class="hidden rounded-xl px-3 py-2 text-center text-sm font-extrabold shadow"></div>
+
+      <!-- Top Player -->
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2">
+          <div id="topAvatar" class="avatar bg-[#1c1b19] text-white border border-[#44413c]">♚</div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span id="topLabel" class="text-xs font-extrabold">Чёрные</span>
+              <span id="topMat" class="text-[11px] text-[#a7db70] font-bold tabular-nums"></span>
+            </div>
+            <div id="topCaptured" class="text-[11px] text-neutral-300 leading-none min-h-[11px]"></div>
+          </div>
+        </div>
+        <div id="topClock" class="hidden px-2.5 py-1 rounded-lg bg-[#1d1c19] border border-[#44413c] font-mono text-sm font-black tabular-nums text-neutral-200">5:00</div>
       </div>
-      <div class="board-stage">
-        <div id="board" class="chess-grid"></div>
-        <svg id="arrowLayer" class="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none">
-          <defs>
-            <marker id="arrowGreen" markerWidth="6" markerHeight="6" refX="3.5" refY="3" orient="auto">
-              <path d="M0,0 L6,3 L0,6 Z" fill="#22a83a" />
-            </marker>
-          </defs>
-        </svg>
+
+      <!-- Board + Eval Bar -->
+      <div class="board-wrap">
+        <div class="eval-track">
+          <div id="evalLabelTop" class="eval-label-top"></div>
+          <div id="evalFill" class="eval-fill" style="height: 50%;"></div>
+          <div id="evalLabelBot" class="eval-label-bot">0.0</div>
+        </div>
+        <div id="boardStage" class="board-stage fx-gloss">
+          <div id="board" class="chess-grid"></div>
+          <svg id="arrowLayer" class="arrow-layer" viewBox="0 0 800 800" preserveAspectRatio="none">
+            <defs>
+              <marker id="arrowHead" markerWidth="5" markerHeight="5" refX="3.6" refY="2.5" orient="auto">
+                <path id="arrowHeadPath" d="M0,0.2 L4.8,2.5 L0,4.8 Z" fill="#1baca6" />
+              </marker>
+            </defs>
+          </svg>
+          <div id="sparkleLayer" class="sparkle-layer"></div>
+          <div id="animLayer" class="anim-layer"></div>
+        </div>
       </div>
-    </div>
 
-    <!-- Player Strip -->
-    <div class="flex items-center justify-between px-1 text-xs">
-      <div class="flex items-center gap-2">
-        <span id="bottomLabel" class="font-semibold text-neutral-200">Белые</span>
-        <span id="bottomCaptured" class="tracking-tight text-sm opacity-90"></span>
+      <!-- Bottom Player -->
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2">
+          <div id="botAvatar" class="avatar bg-[#ebecd0] text-[#21201d] border border-[#bdbca0]">♔</div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span id="bottomLabel" class="text-xs font-extrabold">Белые</span>
+              <span id="bottomMat" class="text-[11px] text-[#a7db70] font-bold tabular-nums"></span>
+            </div>
+            <div id="bottomCaptured" class="text-[11px] text-neutral-300 leading-none min-h-[11px]"></div>
+          </div>
+        </div>
+        <div id="botClock" class="hidden px-2.5 py-1 rounded-lg bg-[#1d1c19] border border-[#44413c] font-mono text-sm font-black tabular-nums text-neutral-200">5:00</div>
       </div>
-      <span id="bottomMat" class="text-neutral-400 font-semibold tabular-nums"></span>
-    </div>
 
-    <!-- Primary Action -->
-    <button id="sendBtn" class="btn-primary w-full flex items-center justify-center gap-2">
-      <span>📤</span>
-      <span id="sendBtnText">Отправить ход в бот</span>
-    </button>
-
-    <!-- Controls -->
-    <div class="grid grid-cols-4 gap-2">
-      <button id="undoBtn" class="btn-ctrl">↩️ Назад</button>
-      <button id="flipBtn" class="btn-ctrl">🔁 Вид</button>
-      <button id="themeBtn" class="btn-ctrl">🎨 Тема</button>
-      <button id="newBtn" class="btn-ctrl">🔄 Новая</button>
-    </div>
-
-    <!-- Move History -->
-    <div class="bg-[#262421] border border-[#3a3733] rounded-xl p-2.5">
-      <div class="flex items-center justify-between mb-1.5">
-        <span class="text-xs font-semibold text-neutral-400 uppercase tracking-wider">История ходов</span>
-        <button id="copyPgnBtn" class="text-xs text-[#9ed36a] font-semibold">Копировать PGN</button>
+      <!-- Move Replay Controls -->
+      <div class="grid grid-cols-4 gap-1.5">
+        <button id="firstMoveBtn" class="btn-ctrl !py-1.5">|◀</button>
+        <button id="prevMoveBtn" class="btn-ctrl !py-1.5">◀</button>
+        <button id="nextMoveBtn" class="btn-ctrl !py-1.5">▶</button>
+        <button id="lastMoveBtn" class="btn-ctrl !py-1.5">▶|</button>
       </div>
-      <div id="historyBox" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto text-xs text-neutral-300">
-        <span class="text-neutral-500">Сделайте первый ход на доске</span>
+
+      <!-- Controls -->
+      <div class="grid grid-cols-5 gap-1.5">
+        <button id="undoBtn" class="btn-ctrl">↩️ Назад</button>
+        <button id="flipBtn" class="btn-ctrl">🔁 Вид</button>
+        <button id="styleBtn" class="btn-ctrl">🎨 Стиль</button>
+        <button id="analyzeBtn" class="btn-ctrl">📊 Анализ</button>
+        <button id="newBtn" class="btn-ctrl">🔄 Новая</button>
+      </div>
+
+      <!-- Send to Bot -->
+      <button id="sendBtn" class="btn-primary w-full flex items-center justify-center gap-2">
+        <span>📤</span>
+        <span id="sendBtnText">Отправить ход в бот</span>
+      </button>
+
+      <!-- History -->
+      <div class="bg-[#21201d] rounded-xl p-2.5 shadow">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-extrabold text-neutral-400 uppercase tracking-wider">История ходов</span>
+          <button id="copyPgnBtn" class="text-[11px] text-[#9ed36a] font-bold">Копировать PGN</button>
+        </div>
+        <div id="historyBox" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto text-xs text-neutral-200 mb-2">
+          <span class="text-neutral-500">Сделайте первый ход на доске</span>
+        </div>
+        <div class="pt-1.5 border-t border-[#33312d] flex flex-wrap gap-x-2.5 gap-y-1 text-[10px] font-bold text-neutral-300">
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full inline-block" style="background:#1baca6"></i>!! Блест.</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full inline-block" style="background:#38bdf8"></i>! Замеч.</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full inline-block" style="background:#2e6f2c"></i>★ Лучший</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full inline-block" style="background:#81b64c"></i>✓ Хороший</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full inline-block" style="background:#f7c631"></i>?! Неточн.</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full inline-block" style="background:#e6912c"></i>? Ошибка</span>
+          <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full inline-block" style="background:#ca3431"></i>?? Зевок</span>
+        </div>
       </div>
     </div>
 
     <!-- Toast -->
-    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-[#161513] border border-[#4a4742] text-white text-xs font-semibold px-3.5 py-2 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-[#161513] border border-[#4a4742] text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+  </div>
+
+  <!-- ===== STYLE & VISUALS MODAL ===== -->
+  <div id="styleModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-3 z-50">
+    <div class="w-full max-w-sm bg-[#21201d] border border-[#44413c] rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="text-sm font-extrabold">🎨 Оформление и визуал</div>
+        <button id="closeStyleBtn" class="px-2 py-1 rounded bg-[#33312d] text-xs font-bold">✕</button>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-bold text-neutral-400 uppercase mb-1.5">Тема доски</div>
+        <div id="themeSwatches" class="grid grid-cols-3 gap-1.5"></div>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-bold text-neutral-400 uppercase mb-1.5">Стиль фигур</div>
+        <div id="pieceStylesBox" class="grid grid-cols-2 gap-1.5"></div>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-bold text-neutral-400 uppercase mb-1.5">Визуальные эффекты</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="fxGlossBtn" class="seg-btn active">✨ Блеск клеток</button>
+          <button id="fxGlowBtn" class="seg-btn">🌟 Свечение доски</button>
+          <button id="fxCoordsBtn" class="seg-btn active">🔢 Координаты</button>
+          <button id="fxConfettiBtn" class="seg-btn active">🎉 Искры на мате</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-bold text-neutral-400 uppercase mb-1.5">Цвет стрелки подсказки</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="arrTealBtn" class="seg-btn active">Бирюзовая</button>
+          <button id="arrGoldBtn" class="seg-btn">Золотая</button>
+          <button id="arrGreenBtn" class="seg-btn">Зелёная</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== GAME ANALYSIS MODAL ===== -->
+  <div id="analysisModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-3 z-50">
+    <div class="w-full max-w-sm bg-[#21201d] border border-[#44413c] rounded-2xl p-4 shadow-2xl flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div class="text-sm font-extrabold">📊 Анализ партии</div>
+        <button id="closeAnalysisBtn" class="px-2 py-1 rounded bg-[#33312d] text-xs font-bold">✕</button>
+      </div>
+
+      <!-- Accuracy -->
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-[#2c2a27] rounded-xl p-2.5 text-center border border-[#3d3a36]">
+          <div class="text-[10px] text-neutral-400 font-bold uppercase">Точность белых</div>
+          <div id="accWhite" class="text-2xl font-black text-white mt-0.5">—</div>
+        </div>
+        <div class="bg-[#2c2a27] rounded-xl p-2.5 text-center border border-[#3d3a36]">
+          <div class="text-[10px] text-neutral-400 font-bold uppercase">Точность чёрных</div>
+          <div id="accBlack" class="text-2xl font-black text-[#a7db70] mt-0.5">—</div>
+        </div>
+      </div>
+
+      <!-- Eval Graph -->
+      <div class="bg-[#2c2a27] rounded-xl p-2 border border-[#3d3a36]">
+        <div class="text-[10px] text-neutral-400 font-bold uppercase mb-1">График оценки</div>
+        <svg id="evalGraph" viewBox="0 0 300 70" class="w-full h-16 rounded bg-[#1f1e1b]"></svg>
+      </div>
+
+      <!-- Summary Counts -->
+      <div id="analysisCounts" class="grid grid-cols-2 gap-1.5 text-xs"></div>
+
+      <!-- Import PGN -->
+      <div class="bg-[#2c2a27] rounded-xl p-2.5 border border-[#3d3a36]">
+        <div class="text-[10px] text-neutral-400 font-bold uppercase mb-1">Загрузить PGN для разбора</div>
+        <textarea id="pgnInput" rows="2" placeholder="1. e4 e5 2. Nf3 Nc6 ..." class="w-full rounded-lg bg-[#1d1c19] border border-[#44413c] p-2 text-xs text-white focus:outline-none focus:border-[#81b64c]"></textarea>
+        <button id="loadPgnBtn" class="mt-1.5 w-full btn-primary !py-2 !text-xs">Разобрать PGN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== FEN EDITOR MODAL ===== -->
+  <div id="fenModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-3 z-50">
+    <div class="w-full max-w-sm bg-[#21201d] border border-[#44413c] rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="text-sm font-extrabold">🧪 Загрузить позицию (FEN)</div>
+        <button id="closeFenBtn" class="px-2 py-1 rounded bg-[#33312d] text-xs font-bold">✕</button>
+      </div>
+      <textarea id="fenInput" rows="3" placeholder="Вставьте FEN строку..." class="w-full rounded-lg bg-[#1d1c19] border border-[#44413c] p-2 text-xs text-white font-mono focus:outline-none focus:border-[#81b64c]"></textarea>
+      <div class="flex flex-wrap gap-1.5 text-[10px]">
+        <button class="fen-preset px-2 py-1 rounded bg-[#33312d] font-bold" data-fen="r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4">Детский мат</button>
+        <button class="fen-preset px-2 py-1 rounded bg-[#33312d] font-bold" data-fen="6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1">Мат по 8-й</button>
+        <button class="fen-preset px-2 py-1 rounded bg-[#33312d] font-bold" data-fen="r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 9">Мат Легаля</button>
+      </div>
+      <button id="loadFenBtn" class="btn-primary w-full !py-2.5 !text-xs">Открыть и разобрать со SF 19</button>
+    </div>
   </div>
 
   <!-- Promotion Modal -->
-  <div id="promoModal" class="hidden fixed inset-0 bg-black/65 flex items-center justify-center z-50">
-    <div class="bg-[#262421] border border-[#4a4742] rounded-2xl p-4 text-center shadow-2xl">
-      <div class="text-sm font-bold mb-3">Превращение пешки</div>
+  <div id="promoModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+    <div class="bg-[#21201d] border border-[#4c4842] rounded-2xl p-4 text-center shadow-2xl">
+      <div class="text-sm font-extrabold mb-3">Превращение пешки</div>
       <div id="promoChoices" class="flex gap-2"></div>
     </div>
   </div>
@@ -314,9 +570,34 @@
 <script>
 (function() {
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-  if (tg) {
-    try { tg.ready(); tg.expand(); } catch (e) {}
-  }
+  if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+
+  const THEMES = [
+    { name: "Орех",      light: "#c4a482", dark: "#7d5c3f", llight: "#e3c567", ldark: "#a98a3f", wood: true },
+    { name: "Chess.com", light: "#ebecd0", dark: "#739552", llight: "#f5f682", ldark: "#b9ca43" },
+    { name: "Классика",  light: "#f0d9b5", dark: "#b58863", llight: "#cdd26a", ldark: "#aaa23a" },
+    { name: "Океан",     light: "#dee3e6", dark: "#8ca2ad", llight: "#9bc7ff", ldark: "#5d92cc" },
+    { name: "Изумруд",   light: "#eeeed2", dark: "#5b8e7d", llight: "#f7ec59", ldark: "#b8c948" },
+    { name: "Графит",    light: "#d4d4d4", dark: "#666666", llight: "#f6e58d", ldark: "#b5a642" },
+    { name: "Закат",     light: "#f6e1c3", dark: "#b86f52", llight: "#ffe066", ldark: "#e09f3e" },
+  ];
+
+  const PIECE_STYLES = [
+    { id: "classic", name: "Классика SVG" },
+    { id: "gold",    name: "Золото / Обсидиан" },
+    { id: "neon",    name: "Неон" },
+    { id: "glyph",   name: "Минимал" },
+  ];
+
+  const QUALITY = {
+    brilliant:  { sym: "!!", label: "Блестящий ход",     color: "#1baca6" },
+    great:      { sym: "!",  label: "Замечательный ход", color: "#38bdf8" },
+    best:       { sym: "★",  label: "Лучший ход",        color: "#2e6f2c" },
+    good:       { sym: "✓",  label: "Хороший ход",       color: "#81b64c" },
+    inaccuracy: { sym: "?!", label: "Неточность",        color: "#f7c631" },
+    mistake:    { sym: "?",  label: "Ошибка",            color: "#e6912c" },
+    blunder:    { sym: "??", label: "Зевок",             color: "#ca3431" },
+  };
 
   const PIECE_GLYPHS = {
     wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
@@ -325,114 +606,369 @@
   const PIECE_VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
   const PIECE_MAT = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-  // Piece-square tables (from White's perspective, index 0 = a8 .. 63 = h1)
-  const PST_P = [
-     0,  0,  0,  0,  0,  0,  0,  0,
-    50, 50, 50, 50, 50, 50, 50, 50,
-    10, 10, 20, 30, 30, 20, 10, 10,
-     5,  5, 10, 25, 25, 10,  5,  5,
-     0,  0,  0, 20, 20,  0,  0,  0,
-     5, -5,-10,  0,  0,-10, -5,  5,
-     5, 10, 10,-20,-20, 10, 10,  5,
-     0,  0,  0,  0,  0,  0,  0,  0
-  ];
-  const PST_N = [
-   -50,-40,-30,-30,-30,-30,-40,-50,
-   -40,-20,  0,  0,  0,  0,-20,-40,
-   -30,  0, 10, 15, 15, 10,  0,-30,
-   -30,  5, 15, 20, 20, 15,  5,-30,
-   -30,  0, 15, 20, 20, 15,  0,-30,
-   -30,  5, 10, 15, 15, 10,  5,-30,
-   -40,-20,  0,  5,  5,  0,-20,-40,
-   -50,-40,-30,-30,-30,-30,-40,-50
-  ];
-  const PST_B = [
-   -20,-10,-10,-10,-10,-10,-10,-20,
-   -10,  0,  0,  0,  0,  0,  0,-10,
-   -10,  0,  5, 10, 10,  5,  0,-10,
-   -10,  5,  5, 10, 10,  5,  5,-10,
-   -10,  0, 10, 10, 10, 10,  0,-10,
-   -10, 10, 10, 10, 10, 10, 10,-10,
-   -10,  5,  0,  0,  0,  0,  5,-10,
-   -20,-10,-10,-10,-10,-10,-10,-20
-  ];
-  const PST_R = [
-     0,  0,  0,  0,  0,  0,  0,  0,
-     5, 10, 10, 10, 10, 10, 10,  5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-    -5,  0,  0,  0,  0,  0,  0, -5,
-     0,  0,  0,  5,  5,  0,  0,  0
-  ];
-  const PST_Q = [
-   -20,-10,-10, -5, -5,-10,-10,-20,
-   -10,  0,  0,  0,  0,  0,  0,-10,
-   -10,  0,  5,  5,  5,  5,  0,-10,
-    -5,  0,  5,  5,  5,  5,  0, -5,
-     0,  0,  5,  5,  5,  5,  0, -5,
-   -10,  5,  5,  5,  5,  5,  0,-10,
-   -10,  0,  5,  0,  0,  0,  0,-10,
-   -20,-10,-10, -5, -5,-10,-10,-20
-  ];
-  const PST_K = [
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -30,-40,-40,-50,-50,-40,-40,-30,
-   -20,-30,-30,-40,-40,-30,-30,-20,
-   -10,-20,-20,-20,-20,-20,-20,-10,
-    20, 20,  0,  0,  0,  0, 20, 20,
-    20, 30, 10,  0,  0, 10, 30, 20
-  ];
-  const PST = { p: PST_P, n: PST_N, b: PST_B, r: PST_R, q: PST_Q, k: PST_K };
+  const PST = {
+    p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,34,34,20,10,10, 5,5,10,28,28,10,5,5, 0,0,0,24,24,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-22,-22,10,10,5, 0,0,0,0,0,0,0,0],
+    n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,12,18,18,12,0,-30, -30,5,18,24,24,18,5,-30, -30,0,18,24,24,18,0,-30, -30,5,12,18,18,12,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+    b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,8,12,12,8,0,-10, -10,6,6,12,12,6,6,-10, -10,0,12,12,12,12,0,-10, -10,10,10,10,10,10,10,-10, -10,6,0,0,0,0,6,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+    r: [0,0,0,0,0,0,0,0, 6,12,12,12,12,12,12,6, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,6,6,0,0,0],
+    q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+    k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,32,10,0,0,10,32,20],
+    k_end: [-50,-40,-30,-20,-20,-30,-40,-50, -30,-20,-10,0,0,-10,-20,-30, -30,-10,20,30,30,20,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,20,30,30,20,-10,-30, -30,-30,0,0,0,0,-30,-30, -50,-30,-30,-30,-30,-30,-30,-50],
+  };
 
-  const THEMES = [
-    { name: "Chess.com", light: "#eeeed2", dark: "#769656", llight: "#f6f669", ldark: "#baca44" },
-    { name: "Классика", light: "#f0d9b5", dark: "#b58863", llight: "#cdd26a", ldark: "#aaa23a" },
-    { name: "Океан", light: "#dee3e6", dark: "#8ca2ad", llight: "#9bc7ff", ldark: "#5d92cc" },
-  ];
+  function renderPieceHTML(color, type) {
+    if (pieceStyle === "glyph") {
+      return `<span class="piece-glyph ${color}p">${PIECE_GLYPHS[color + type]}</span>`;
+    }
+    const isW = color === "w";
+    let fill = isW ? "#fdfdfd" : "#0f0f0f";
+    let stroke = isW ? "#111111" : "#050505";
+    let detail = isW ? "#111111" : "#f5f5f5";
+    let extraCls = "";
 
-  const boardEl = document.getElementById("board");
-  const arrowLayerEl = document.getElementById("arrowLayer");
-  const turnStatusEl = document.getElementById("turnStatus");
-  const statusBannerEl = document.getElementById("statusBanner");
-  const evalBadgeEl = document.getElementById("evalBadge");
-  const evalFillEl = document.getElementById("evalFill");
-  const bestMoveTextEl = document.getElementById("bestMoveText");
-  const moveQualityTextEl = document.getElementById("moveQualityText");
-  const historyBoxEl = document.getElementById("historyBox");
-  const toastEl = document.getElementById("toast");
-  const promoModalEl = document.getElementById("promoModal");
-  const promoChoicesEl = document.getElementById("promoChoices");
+    if (pieceStyle === "gold") {
+      fill = isW ? "#f8e2a1" : "#18181b";
+      stroke = isW ? "#6e5012" : "#d4af37";
+      detail = isW ? "#6e5012" : "#f5d77f";
+    } else if (pieceStyle === "neon") {
+      fill = isW ? "#e0f7ff" : "#0f172a";
+      stroke = isW ? "#06b6d4" : "#f43f5e";
+      detail = isW ? "#0284c7" : "#fb7185";
+      extraCls = " style-neon";
+    }
 
-  if (typeof Chess !== "function") {
-    statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold bg-red-700 text-white";
-    statusBannerEl.textContent = "Ошибка загрузки шахматного ядра. Проверьте интернет и обновите страницу.";
-    return;
+    const body = {
+      p: `<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round"/>`,
+      r: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none" stroke="${detail}" stroke-width="1.3"/></g>`,
+      n: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/><circle cx="15" cy="14.5" r="1.2" fill="${detail}" stroke="none"/><path d="M24.5 10c-.5 0-1 .5-1 1" fill="none" stroke="${detail}"/></g>`,
+      b: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/><path d="M17.5 26h10M15 30h15M22.5 15.5v5M20 18h5" fill="none" stroke="${detail}" stroke-width="1.5"/></g>`,
+      q: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><circle cx="6" cy="12" r="2"/><circle cx="14" cy="9" r="2"/><circle cx="22.5" cy="8" r="2"/><circle cx="31" cy="9" r="2"/><circle cx="39" cy="12" r="2"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="${detail}" stroke-width="1.4"/></g>`,
+      k: `<g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" fill="none"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/><path d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0M11.5 37c5.5-3 15.5-3 21 0" fill="none" stroke="${detail}" stroke-width="1.4"/></g>`,
+    }[type];
+    return `<svg class="piece-svg${extraCls}" viewBox="0 0 45 45" aria-hidden="true">${body}</svg>`;
   }
 
+  // State
   let game = new Chess();
-  let playerColor = "w";   // "w" or "b"
-  let mode = "analysis";   // "analysis" or "ai"
+  let mode = "ai"; // "ai" or "self"
+  let playerColor = "w";
+  let botLevel = 2; // 1=easy, 2=med, 3=hard
   let flipped = false;
-  let showArrow = true;
+  let themeIdx = 0;
+  let pieceStyle = "classic";
+  let fxGloss = true, fxGlow = false, fxCoords = true, fxConfetti = true;
+  let arrowColor = "#1baca6";
+  let muted = false;
   let selected = null;
   let legalTargets = [];
-  let themeIdx = 0;
-  let muted = false;
-  let audioCtx = null;
-  let currentBest = null;  // { move, scoreCp }
-  let lastQuality = "";
-  let prevEvalCp = 0;
+  let hintMove = null;
+  let moveBadges = [];
+  let evalHistory = [0];
+  let lastEvalCp = 0;
+  let cachedBestBefore = null;
   let aiTimer = null;
+  let audioCtx = null;
+
+  // Replay state (null = live latest position, number = viewing ply index 0..fullHist.length)
+  let viewPly = null;
+  let fullFenHistory = []; // FEN after each ply (index 0 = startpos)
+  let fullMoveList = [];   // verbose move objects
+
+  // Clock state
+  const TIME_CONTROLS = [
+    { base: 0, inc: 0 },
+    { base: 60, inc: 0 },
+    { base: 180, inc: 2 },
+    { base: 300, inc: 0 },
+    { base: 600, inc: 0 },
+  ];
+  let tcIdx = 0;
+  let clockSec = { w: 0, b: 0 };
+  let clockInterval = null;
+  let flagLost = null; // "w" or "b"
+
+  // Built-in Opening Encyclopedia with plans
+  const OPENINGS = [
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1b5"], name: "Испанская партия (Руй Лопес)", plan: "Давление на коня c6 и центр. Рокировка, c3 и d4 — классическая борьба за пространство." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4","f8c5"], name: "Итальянская партия", plan: "Контроль поля f7, спокойное развитие (c3, d3) и подготовка атаки на королевском фланге." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4"], name: "Итальянская партия", plan: "Прицел на слабое поле f7. Старайтесь быстрее рокировать и занять центр пешками c3+d4." },
+    { seq: ["e2e4","e7e5","g1f3","g8f6"], name: "Русская партия (Петрова)", plan: "Солидный контратакующий дебют за чёрных. После Nxe5 не забывайте d6 прежде чем бить e4." },
+    { seq: ["e2e4","e7e5","f2f4"], name: "Королевский гамбит", plan: "Острая жертва пешки ради быстрого вскрытия линии f и атаки на короля." },
+    { seq: ["e2e4","c7c5","g1f3","d7d6","d2d4"], name: "Сицилианская защита (открытая)", plan: "Чёрные борются за асимметрию и контригру на ферзевом фланге (линия c). Белые — за атаку на короля." },
+    { seq: ["e2e4","c7c5"], name: "Сицилианская защита", plan: "Борьба за центр с фланга: не отдавайте поле d5 без компенсации и развивайте фигуры активно." },
+    { seq: ["e2e4","e7e6"], name: "Французская защита", plan: "Крепкий центр d5. Чёрные подрывают цепь ходами c5 и f6; белые часто атакуют на королевском фланге." },
+    { seq: ["e2e4","c7c6"], name: "Защита Каро-Канн", plan: "Очень надёжное начало: подготовьте d5 без запирания белопольного слона c8." },
+    { seq: ["e2e4","d7d5"], name: "Скандинавская защита", plan: "Быстрое вскрытие центра. Белые получают темп на ферзе, чёрные стремятся к простому развитию." },
+    { seq: ["e2e4","g7g6"], name: "Современная защита", plan: "Фианкетто слона на g7 с давлением на длинную диагональ и центр." },
+    { seq: ["d2d4","d7d5","c2c4","e7e6"], name: "Ферзевый гамбит (отказанный)", plan: "Позиционная борьба за центр c4/d5. Развивайте коней и слонов перед вскрытием линий." },
+    { seq: ["d2d4","d7d5","c2c4","d5c4"], name: "Принятый ферзевый гамбит", plan: "Чёрные временно берут пешку, но белые быстро отыгрывают её и захватывают центр (e4, Bxc4)." },
+    { seq: ["d2d4","d7d5","c2c4"], name: "Ферзевый гамбит", plan: "Классическая попытка отвлечь пешку d5 и построить мощный пешечный центр." },
+    { seq: ["d2d4","d7d5","c1f4"], name: "Лондонская система", plan: "Простая и крепкая схема: слон f4, e3, c3, Bd3, Nbd2. Отлично подходит для спокойной игры." },
+    { seq: ["d2d4","g8f6","c2c4","g7g6"], name: "Староиндийская защита", plan: "Острая контратакующая схема: чёрные дают белым центр, чтобы затем подорвать его e5 или c5." },
+    { seq: ["d2d4","g8f6","c2c4","e7e6"], name: "Защита Нимцовича / Новоиндийская", plan: "Гибкий контроль центра фигурами, без раннего продвижения пешки d5." },
+    { seq: ["d2d4","f7f5"], name: "Голландская защита", plan: "Активный контроль поля e4 и планы атаки на королевском фланге." },
+    { seq: ["c2c4"], name: "Английское начало", plan: "Фланговый контроль поля d5. Часто переходит в сицилианскую с лишним темпом." },
+    { seq: ["g1f3"], name: "Дебют Рети", plan: "Гибкое развитие без ранних пешечных обязательств — контроль центра фигурами." },
+  ];
+
+  function detectOpening(moves) {
+    const ucis = moves.map(m => m.from + m.to + (m.promotion || ""));
+    let best = null, bestLen = 0;
+    for (const op of OPENINGS) {
+      if (op.seq.length > bestLen && ucis.length >= op.seq.length) {
+        let ok = true;
+        for (let i = 0; i < op.seq.length; i++) if (ucis[i] !== op.seq[i]) { ok = false; break; }
+        if (ok) { best = op; bestLen = op.seq.length; }
+      }
+    }
+    return best;
+  }
+
+  function formatClock(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r < 10 ? "0" : ""}${r}`;
+  }
+
+  function stopClock() {
+    clearInterval(clockInterval);
+    clockInterval = null;
+  }
+
+  function updateClockUI() {
+    const tc = TIME_CONTROLS[tcIdx];
+    const topEl = document.getElementById("topClock");
+    const botEl = document.getElementById("botClock");
+    if (!tc || tc.base === 0) {
+      topEl.classList.add("hidden");
+      botEl.classList.add("hidden");
+      return;
+    }
+    topEl.classList.remove("hidden");
+    botEl.classList.remove("hidden");
+    const topColor = !flipped ? "b" : "w";
+    const botColor = !flipped ? "w" : "b";
+    topEl.textContent = formatClock(clockSec[topColor]);
+    botEl.textContent = formatClock(clockSec[botColor]);
+
+    const turn = game.turn();
+    const applyCls = (el, col) => {
+      const low = clockSec[col] <= 15 && clockSec[col] > 0;
+      const active = !game.game_over() && !flagLost && turn === col && viewPly === null;
+      el.className = "px-2.5 py-1 rounded-lg font-mono text-sm font-black tabular-nums border " +
+        (low ? "bg-red-700 border-red-400 text-white" :
+         active ? "bg-[#f5f5f5] border-white text-[#21201d]" :
+         "bg-[#1d1c19] border-[#44413c] text-neutral-300");
+    };
+    applyCls(topEl, topColor);
+    applyCls(botEl, botColor);
+  }
+
+  function startClockIfNeeded() {
+    stopClock();
+    const tc = TIME_CONTROLS[tcIdx];
+    if (!tc || tc.base === 0 || flagLost || game.game_over()) { updateClockUI(); return; }
+    clockInterval = setInterval(() => {
+      if (game.game_over() || flagLost) { stopClock(); updateClockUI(); return; }
+      const t = game.turn();
+      clockSec[t] = Math.max(0, clockSec[t] - 1);
+      if (clockSec[t] <= 0) {
+        flagLost = t;
+        stopClock();
+        playSound("mate");
+        render();
+        showToast("Время вышло!");
+        return;
+      }
+      updateClockUI();
+    }, 1000);
+    updateClockUI();
+  }
+
+  function getActiveBoard() {
+    if (viewPly === null) return game;
+    const tmp = new Chess();
+    const fen = fullFenHistory[viewPly];
+    if (fen) tmp.load(fen);
+    return tmp;
+  }
+
+  const startScreen = document.getElementById("startScreen");
+  const gameScreen = document.getElementById("gameScreen");
+  const boardStage = document.getElementById("boardStage");
+  const boardEl = document.getElementById("board");
+  const arrowLayerEl = document.getElementById("arrowLayer");
+  const toastEl = document.getElementById("toast");
+
+  // ===== Real Stockfish Engine (Web Worker via Blob) =====
+  const SF19_BASE = "https://unpkg.com/stockfish@19.0.1/bin/";
+  const SF19_JS   = SF19_BASE + "stockfish-19-lite-single.js";
+  const SF19_WASM = SF19_BASE + "stockfish-19-lite-single.wasm";
+  let sfWorker = null;
+  let sfReady = false;
+  let sfVersion = "";
+  let sfPending = null; // { resolve, bestCp, bestDepth, fen, turn, lines }
+  let sfThinkMs = 1000;
+
+  const PUZZLES = [
+    {
+      title: "Мат в 1 ход (Детский мат)",
+      desc: "Белые ходят и ставят мат.",
+      fen: "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
+      solution: "h5f7",
+    },
+    {
+      title: "Мат по 8-й горизонтали",
+      desc: "Белые ходят — найдите мат в 1 ход.",
+      fen: "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
+      solution: "e1e8",
+    },
+    {
+      title: "Мат Легаля",
+      desc: "Красивый финальный удар белых!",
+      fen: "r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 9",
+      solution: "d5f6",
+    },
+    {
+      title: "Двойной удар (вилка)",
+      desc: "Белые выигрывают материал ходом коня.",
+      fen: "r1bqk2r/pppp1ppp/2n2n2/4p3/1bB1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5",
+      solution: "c4f7",
+    },
+    {
+      title: "Спёртый мат",
+      desc: "Белые ходят — мат в 1 ход конём.",
+      fen: "6rk/5Npp/8/8/8/8/5PPP/6K1 w - - 0 1",
+      solution: "f7h6",
+    },
+  ];
+  let puzzleMode = false;
+  let puzzleIdx = 0;
+  let puzzleStreak = 0;
+
+  function setSfStatus(text, cls) {
+    const el = document.getElementById("sfBadge");
+    if (!el) return;
+    el.textContent = text;
+    el.className = "px-1.5 py-0.5 rounded text-[10px] font-extrabold " + cls;
+  }
+
+  function attachSfListeners(worker, label, onFail) {
+    let uciTimeout = setTimeout(() => {
+      if (!sfReady && onFail) { try { worker.terminate(); } catch (e) {} onFail(); }
+    }, 12000);
+
+    worker.onmessage = (e) => {
+      const line = String(e.data || "");
+      if (line === "uciok") {
+        clearTimeout(uciTimeout);
+        sfReady = true;
+        sfVersion = label;
+        setSfStatus(label, label === "SF 19"
+          ? "bg-[#1baca6]/30 text-[#5eead4] border border-[#1baca6]/70"
+          : "bg-[#1baca6]/20 text-[#4ade80] border border-[#1baca6]/40");
+        return;
+      }
+      if (!sfPending) return;
+      if (line.startsWith("info ") && line.includes(" score ") && line.includes(" pv ")) {
+        const mpvMatch = line.match(/ multipv (\d+)/);
+        const pvIdx = mpvMatch ? parseInt(mpvMatch[1], 10) : 1;
+        const dMatch = line.match(/ depth (\d+)/);
+        const depthVal = dMatch ? parseInt(dMatch[1], 10) : 0;
+        const mMatch = line.match(/ score mate (-?\d+)/);
+        const cpMatch = line.match(/ score cp (-?\d+)/);
+        const pvMatch = line.match(/ pv (.+)$/);
+        const turnMult = sfPending.turn === "w" ? 1 : -1;
+        let cpVal = 0;
+        if (mMatch) {
+          const m = parseInt(mMatch[1], 10);
+          const plies = Math.max(1, Math.abs(m) * 2 - (m > 0 ? 1 : 0));
+          cpVal = (m > 0 ? (100000 - plies) : (-100000 + plies)) * turnMult;
+        } else if (cpMatch) {
+          cpVal = parseInt(cpMatch[1], 10) * turnMult;
+        }
+        const pvUcis = pvMatch ? pvMatch[1].trim().split(/\s+/).slice(0, 5) : [];
+        if (pvIdx === 1) {
+          sfPending.bestDepth = depthVal;
+          sfPending.bestCp = cpVal;
+        }
+        sfPending.lines[pvIdx] = { scoreCp: cpVal, depth: depthVal, pv: pvUcis };
+      }
+      if (line.startsWith("bestmove ")) {
+        const parts = line.split(/\s+/);
+        const uci = parts[1];
+        const done = sfPending;
+        sfPending = null;
+        if (uci && uci !== "(none)" && uci.length >= 4) {
+          const from = uci.slice(0, 2);
+          const to = uci.slice(2, 4);
+          const promotion = uci.length >= 5 ? uci[4] : undefined;
+          const tmp = new Chess(done.fen);
+          const mv = tmp.move({ from, to, promotion });
+          if (mv) {
+            done.resolve({ move: mv, scoreCp: done.bestCp, depth: done.bestDepth || 0, engine: "sf", label: sfVersion, lines: done.lines });
+            return;
+          }
+        }
+        done.resolve(null);
+      }
+    };
+    worker.onerror = () => {
+      clearTimeout(uciTimeout);
+      if (sfPending) { const d = sfPending; sfPending = null; d.resolve(null); }
+      if (!sfReady && onFail) { try { worker.terminate(); } catch (e) {} onFail(); }
+      else { sfReady = false; setSfStatus("JS", "bg-[#33312d] text-neutral-300"); }
+    };
+    worker.postMessage("uci");
+    worker.postMessage("setoption name MultiPV value 3");
+  }
+
+  function initStockfish() {
+    // Only Stockfish 19 Lite Single (WASM NNUE ~1.8 MB)
+    try {
+      setSfStatus("SF 19…", "bg-[#33312d] text-[#5eead4]");
+      const bootstrap = `
+        var Module = { locateFile: function(path) { return path.endsWith(".wasm") ? "${SF19_WASM}" : "${SF19_BASE}" + path; } };
+        importScripts("${SF19_JS}");
+      `;
+      const blob = new Blob([bootstrap], { type: "application/javascript" });
+      sfWorker = new Worker(URL.createObjectURL(blob));
+      attachSfListeners(sfWorker, "SF 19", () => {
+        sfReady = false;
+        setSfStatus("SF 19 ✕", "bg-red-700/40 text-red-200 border border-red-500/60");
+      });
+    } catch (err) {
+      sfReady = false;
+      setSfStatus("SF 19 ✕", "bg-red-700/40 text-red-200 border border-red-500/60");
+    }
+  }
+
+  function askStockfish(fen, movetimeMs = 900) {
+    return new Promise((resolve) => {
+      if (!sfReady || !sfWorker) { resolve(null); return; }
+      if (sfPending) {
+        try { sfWorker.postMessage("stop"); } catch (e) {}
+        const old = sfPending; sfPending = null; old.resolve(null);
+      }
+      const turn = fen.split(" ")[1] || "w";
+      sfPending = { resolve, bestCp: 0, bestDepth: 0, fen, turn, lines: {} };
+      const timer = setTimeout(() => {
+        if (sfPending && sfPending.fen === fen) {
+          try { sfWorker.postMessage("stop"); } catch (e) {}
+        }
+      }, movetimeMs + 1200);
+      const origResolve = sfPending.resolve;
+      sfPending.resolve = (val) => { clearTimeout(timer); origResolve(val); };
+      sfWorker.postMessage("position fen " + fen);
+      sfWorker.postMessage("go movetime " + movetimeMs);
+    });
+  }
 
   function showToast(msg) {
-    toastEl.textContent = msg;
-    toastEl.style.opacity = "1";
+    toastEl.textContent = msg; toastEl.style.opacity = "1";
     clearTimeout(window.__toastTimer);
-    window.__toastTimer = setTimeout(() => { toastEl.style.opacity = "0"; }, 2200);
+    window.__toastTimer = setTimeout(() => { toastEl.style.opacity = "0"; }, 2000);
   }
 
   function playSound(type) {
@@ -443,580 +979,818 @@
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-
+      osc.connect(gain); gain.connect(audioCtx.destination);
       if (type === "move") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(280, now);
-        osc.frequency.exponentialRampToValueAtTime(140, now + 0.06);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.type = "triangle"; osc.frequency.setValueAtTime(290, now); osc.frequency.exponentialRampToValueAtTime(140, now + 0.06);
+        gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
         osc.start(now); osc.stop(now + 0.08);
       } else if (type === "capture") {
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(210, now);
-        osc.frequency.exponentialRampToValueAtTime(85, now + 0.11);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.type = "sawtooth"; osc.frequency.setValueAtTime(210, now); osc.frequency.exponentialRampToValueAtTime(80, now + 0.11);
+        gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
         osc.start(now); osc.stop(now + 0.13);
       } else if (type === "check") {
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(620, now);
-        osc.frequency.setValueAtTime(840, now + 0.07);
-        gain.gain.setValueAtTime(0.13, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        osc.type = "sine"; osc.frequency.setValueAtTime(640, now); osc.frequency.setValueAtTime(860, now + 0.07);
+        gain.gain.setValueAtTime(0.13, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
         osc.start(now); osc.stop(now + 0.2);
       } else if (type === "mate") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(440, now);
-        osc.frequency.setValueAtTime(554, now + 0.11);
-        osc.frequency.setValueAtTime(659, now + 0.22);
-        gain.gain.setValueAtTime(0.16, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.type = "triangle"; osc.frequency.setValueAtTime(440, now); osc.frequency.setValueAtTime(554, now + 0.11); osc.frequency.setValueAtTime(659, now + 0.22);
+        gain.gain.setValueAtTime(0.16, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
         osc.start(now); osc.stop(now + 0.46);
       }
     } catch (e) {}
   }
 
-  function applyTheme() {
-    const t = THEMES[themeIdx % THEMES.length];
-    const root = document.documentElement.style;
-    root.setProperty("--sq-light", t.light);
-    root.setProperty("--sq-dark", t.dark);
-    root.setProperty("--sq-last-light", t.llight);
-    root.setProperty("--sq-last-dark", t.ldark);
+  function spawnConfetti() {
+    if (!fxConfetti) return;
+    const layer = document.getElementById("sparkleLayer");
+    layer.innerHTML = "";
+    const colors = ["#1baca6", "#f7c631", "#81b64c", "#38bdf8", "#f43f5e", "#fff"];
+    for (let i = 0; i < 28; i++) {
+      const c = document.createElement("div");
+      c.className = "confetti";
+      c.style.left = Math.random() * 100 + "%";
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = (Math.random() * 0.4) + "s";
+      layer.appendChild(c);
+    }
+    setTimeout(() => { layer.innerHTML = ""; }, 2300);
   }
 
-  // Static evaluation from White's perspective in centipawns
+  function applyVisualSettings() {
+    const t = THEMES[themeIdx % THEMES.length];
+    const r = document.documentElement.style;
+    r.setProperty("--sq-light", t.light);
+    r.setProperty("--sq-dark", t.dark);
+    r.setProperty("--sq-last-light", t.llight);
+    r.setProperty("--sq-last-dark", t.ldark);
+    boardStage.classList.toggle("fx-gloss", fxGloss);
+    boardStage.classList.toggle("fx-glow", fxGlow);
+    boardStage.classList.toggle("fx-wood", !!t.wood);
+    document.getElementById("arrowHeadPath").setAttribute("fill", arrowColor);
+  }
+
+  function buildStyleSelectors() {
+    const sw = document.getElementById("themeSwatches");
+    sw.innerHTML = "";
+    THEMES.forEach((t, i) => {
+      const btn = document.createElement("button");
+      btn.className = "flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#2c2a27] border " + (i === themeIdx ? "border-[#81b64c]" : "border-[#44413c]");
+      btn.innerHTML = `<span class="swatch ${i === themeIdx ? "active" : ""}"><i style="background:${t.light}"></i><i style="background:${t.dark}"></i><i style="background:${t.dark}"></i><i style="background:${t.light}"></i></span><span class="text-[11px] font-bold truncate">${t.name}</span>`;
+      btn.addEventListener("click", () => { themeIdx = i; applyVisualSettings(); buildStyleSelectors(); render(); });
+      sw.appendChild(btn);
+    });
+
+    const ps = document.getElementById("pieceStylesBox");
+    ps.innerHTML = "";
+    PIECE_STYLES.forEach(s => {
+      const b = document.createElement("button");
+      b.className = "seg-btn " + (pieceStyle === s.id ? "active" : "");
+      b.textContent = s.name;
+      b.addEventListener("click", () => { pieceStyle = s.id; buildStyleSelectors(); render(); });
+      ps.appendChild(b);
+    });
+  }
+
   function evaluateBoard(g) {
-    if (g.in_checkmate()) {
-      return g.turn() === "w" ? -100000 : 100000;
-    }
-    if (g.in_draw() || g.in_stalemate() || g.in_threefold_repetition()) {
-      return 0;
-    }
+    if (g.in_checkmate()) return g.turn() === "w" ? -100000 : 100000;
+    if (g.in_draw() || g.in_stalemate() || g.in_threefold_repetition()) return 0;
     const b = g.board();
-    let total = 0;
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = b[r][c];
-        if (!p) continue;
-        const idx = p.color === "w" ? r * 8 + c : (7 - r) * 8 + c;
-        const val = PIECE_VAL[p.type] + PST[p.type][idx];
-        total += p.color === "w" ? val : -val;
-      }
+    let total = 0, wB = 0, bB = 0, nonPawnMat = 0;
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const p = b[r][c];
+      if (!p || p.type === "p" || p.type === "k") continue;
+      nonPawnMat += PIECE_VAL[p.type];
     }
+    const isEnd = nonPawnMat <= 2600;
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const p = b[r][c];
+      if (!p) continue;
+      const idx = p.color === "w" ? r * 8 + c : (7 - r) * 8 + c;
+      const tbl = p.type === "k" ? (isEnd ? PST.k_end : PST.k) : PST[p.type];
+      total += p.color === "w" ? (PIECE_VAL[p.type] + tbl[idx]) : -(PIECE_VAL[p.type] + tbl[idx]);
+      if (p.type === "b") { if (p.color === "w") wB++; else bB++; }
+    }
+    if (wB >= 2) total += 40;
+    if (bB >= 2) total -= 40;
     return total;
   }
 
   function orderMoves(moves) {
     return moves.sort((a, b) => {
-      const scoreA = (a.captured ? 10 * PIECE_VAL[a.captured] - PIECE_VAL[a.piece] : 0) + (a.promotion ? 800 : 0);
-      const scoreB = (b.captured ? 10 * PIECE_VAL[b.captured] - PIECE_VAL[b.piece] : 0) + (b.promotion ? 800 : 0);
-      return scoreB - scoreA;
+      const sa = (a.captured ? 10 * PIECE_VAL[a.captured] - PIECE_VAL[a.piece] : 0) + (a.promotion ? 900 : 0) + (a.san.includes("+") ? 55 : 0);
+      const sb = (b.captured ? 10 * PIECE_VAL[b.captured] - PIECE_VAL[b.piece] : 0) + (b.promotion ? 900 : 0) + (b.san.includes("+") ? 55 : 0);
+      return sb - sa;
     });
   }
 
-  function minimax(g, depth, alpha, beta, maximizing) {
-    if (depth === 0 || g.game_over()) {
-      return evaluateBoard(g);
+  function quiescence(g, alpha, beta, maximizing, qDepth) {
+    const stand = evaluateBoard(g);
+    if (qDepth === 0 || g.game_over()) return stand;
+    if (maximizing) { if (stand >= beta) return beta; if (stand > alpha) alpha = stand; }
+    else { if (stand <= alpha) return alpha; if (stand < beta) beta = stand; }
+    const caps = orderMoves(g.moves({ verbose: true }).filter(m => m.captured || m.promotion));
+    for (const m of caps) {
+      g.move(m);
+      const s = quiescence(g, alpha, beta, !maximizing, qDepth - 1);
+      g.undo();
+      if (maximizing) { if (s >= beta) return beta; if (s > alpha) alpha = s; }
+      else { if (s <= alpha) return alpha; if (s < beta) beta = s; }
     }
+    return maximizing ? alpha : beta;
+  }
+
+  function minimax(g, depth, alpha, beta, maximizing, ply = 0) {
+    if (g.game_over()) {
+      const e = evaluateBoard(g);
+      return e === 100000 ? (100000 - ply) : (e === -100000 ? (-100000 + ply) : e);
+    }
+    if (depth === 0) return quiescence(g, alpha, beta, maximizing, 2);
     const moves = orderMoves(g.moves({ verbose: true }));
     if (maximizing) {
       let best = -Infinity;
       for (const m of moves) {
-        g.move(m);
-        const val = minimax(g, depth - 1, alpha, beta, false);
-        g.undo();
-        if (val > best) best = val;
-        if (val > alpha) alpha = val;
-        if (beta <= alpha) break;
+        g.move(m); const v = minimax(g, depth - 1, alpha, beta, false, ply + 1); g.undo();
+        if (v > best) best = v; if (v > alpha) alpha = v; if (beta <= alpha) break;
       }
       return best;
     } else {
       let best = Infinity;
       for (const m of moves) {
-        g.move(m);
-        const val = minimax(g, depth - 1, alpha, beta, true);
-        g.undo();
-        if (val < best) best = val;
-        if (val < beta) beta = val;
-        if (beta <= alpha) break;
+        g.move(m); const v = minimax(g, depth - 1, alpha, beta, true, ply + 1); g.undo();
+        if (v < best) best = v; if (v < beta) beta = v; if (beta <= alpha) break;
       }
       return best;
     }
   }
 
-  function findBestMove(g, depth) {
-    if (g.game_over()) return { move: null, scoreCp: evaluateBoard(g) };
+  function findBestMove(g, depth = 3) {
+    if (g.game_over()) return { move: null, scoreCp: evaluateBoard(g), gapCp: 0 };
     const maximizing = g.turn() === "w";
     const moves = orderMoves(g.moves({ verbose: true }));
-    if (!moves.length) return { move: null, scoreCp: 0 };
-
-    let bestMove = moves[0];
-    let bestScore = maximizing ? -Infinity : Infinity;
-    let alpha = -Infinity;
-    let beta = Infinity;
-
+    if (!moves.length) return { move: null, scoreCp: 0, gapCp: 0 };
+    const effDepth = moves.length > 34 ? Math.min(depth, 2) : depth;
+    let bestMove = moves[0], bestScore = maximizing ? -Infinity : Infinity, secondScore = bestScore;
+    let alpha = -Infinity, beta = Infinity;
     for (const m of moves) {
-      g.move(m);
-      const val = minimax(g, depth - 1, alpha, beta, !maximizing);
-      g.undo();
+      g.move(m); const val = minimax(g, effDepth - 1, alpha, beta, !maximizing, 1); g.undo();
       if (maximizing) {
-        if (val > bestScore) { bestScore = val; bestMove = m; }
+        if (val > bestScore) { secondScore = bestScore; bestScore = val; bestMove = m; }
+        else if (val > secondScore) secondScore = val;
         if (val > alpha) alpha = val;
       } else {
-        if (val < bestScore) { bestScore = val; bestMove = m; }
+        if (val < bestScore) { secondScore = bestScore; bestScore = val; bestMove = m; }
+        else if (val < secondScore) secondScore = val;
         if (val < beta) beta = val;
       }
     }
-    return { move: bestMove, scoreCp: bestScore };
+    return { move: bestMove, scoreCp: bestScore, gapCp: Math.abs(bestScore - secondScore) };
   }
 
-  function classifyMoveLoss(lossCp) {
-    if (lossCp <= 15) return "★ Отличный ход";
-    if (lossCp <= 50) return "✓ Хороший ход";
-    if (lossCp <= 120) return "?! Неточность";
-    if (lossCp <= 250) return "? Ошибка";
-    return "?? Зевок";
+  function classifyMove(lossCp, wasOnlyBest, isSac) {
+    if (wasOnlyBest && isSac && lossCp <= 12) return QUALITY.brilliant;
+    if (lossCp <= 10 && wasOnlyBest) return QUALITY.great;
+    if (lossCp <= 18) return QUALITY.best;
+    if (lossCp <= 55) return QUALITY.good;
+    if (lossCp <= 125) return QUALITY.inaccuracy;
+    if (lossCp <= 260) return QUALITY.mistake;
+    return QUALITY.blunder;
+  }
+
+  function animatePieceSlide(fromSq, toSq, color, type) {
+    const layer = document.getElementById("animLayer");
+    if (!layer) return;
+    const f1 = "abcdefgh".indexOf(fromSq[0]), r1 = parseInt(fromSq[1], 10) - 1;
+    const f2 = "abcdefgh".indexOf(toSq[0]), r2 = parseInt(toSq[1], 10) - 1;
+    const c1 = flipped ? 7 - f1 : f1, row1 = flipped ? r1 : 7 - r1;
+    const c2 = flipped ? 7 - f2 : f2, row2 = flipped ? r2 : 7 - r2;
+
+    const el = document.createElement("div");
+    el.className = "anim-piece";
+    el.style.transform = `translate3d(${c1 * 100}%, ${row1 * 100}%, 0)`;
+    el.innerHTML = renderPieceHTML(color, type);
+    layer.appendChild(el);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        el.style.transform = `translate3d(${c2 * 100}%, ${row2 * 100}%, 0)`;
+      });
+    });
+    setTimeout(() => { el.remove(); }, 185);
   }
 
   function squareCenter(sq) {
     const f = "abcdefgh".indexOf(sq[0]);
     const r = parseInt(sq[1], 10) - 1;
-    const col = flipped ? 7 - f : f;
-    const row = flipped ? r : 7 - r;
-    return { x: col * 100 + 50, y: row * 100 + 50 };
+    return { x: (flipped ? 7 - f : f) * 100 + 50, y: (flipped ? r : 7 - r) * 100 + 50 };
   }
 
-  function drawBestArrow() {
-    while (arrowLayerEl.children.length > 1) {
-      arrowLayerEl.removeChild(arrowLayerEl.lastChild);
-    }
-    if (!showArrow || !currentBest || !currentBest.move || game.game_over()) return;
-    const from = squareCenter(currentBest.move.from);
-    const to = squareCenter(currentBest.move.to);
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const ux = dx / len;
-    const uy = dy / len;
-    const x1 = from.x + ux * 16;
-    const y1 = from.y + uy * 16;
-    const x2 = to.x - ux * 20;
-    const y2 = to.y - uy * 20;
-
+  function drawHintArrow() {
+    while (arrowLayerEl.children.length > 1) arrowLayerEl.removeChild(arrowLayerEl.lastChild);
+    if (!hintMove || game.game_over()) return;
+    const from = squareCenter(hintMove.from), to = squareCenter(hintMove.to);
+    const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
     const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("x1", x1);
-    line.setAttribute("y1", y1);
-    line.setAttribute("x2", x2);
-    line.setAttribute("y2", y2);
-    line.setAttribute("stroke", "#22a83a");
-    line.setAttribute("stroke-opacity", "0.86");
-    line.setAttribute("stroke-width", "18");
-    line.setAttribute("stroke-linecap", "round");
-    line.setAttribute("marker-end", "url(#arrowGreen)");
+    line.setAttribute("x1", from.x + ux * 18); line.setAttribute("y1", from.y + uy * 18);
+    line.setAttribute("x2", to.x - ux * 22); line.setAttribute("y2", to.y - uy * 22);
+    line.setAttribute("stroke", arrowColor); line.setAttribute("stroke-opacity", "0.92");
+    line.setAttribute("stroke-width", "10"); line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("marker-end", "url(#arrowHead)");
     arrowLayerEl.appendChild(line);
+  }
+
+  function getMateMoves(cp) {
+    if (Math.abs(cp) < 90000) return null;
+    const plies = Math.max(1, 100000 - Math.abs(cp));
+    const moves = Math.ceil(plies / 2);
+    return { moves, winner: cp > 0 ? "w" : "b" };
+  }
+
+  function mateWord(n) {
+    if (n === 1) return "ход";
+    if (n >= 2 && n <= 4) return "хода";
+    return "ходов";
+  }
+
+  function formatEvalCp(cp) {
+    const mm = getMateMoves(cp);
+    if (mm) return (mm.winner === "w" ? "М+" : "М-") + mm.moves;
+    return (cp >= 0 ? "+" : "") + (cp / 100).toFixed(2);
+  }
+
+  function updateEvalUI(cp) {
+    const ratio = 0.5 + Math.max(-800, Math.min(800, cp)) / 1600;
+    const disp = flipped ? 1 - ratio : ratio;
+    document.getElementById("evalFill").style.height = (disp * 100).toFixed(1) + "%";
+    const txt = formatEvalCp(cp);
+    document.getElementById("evalBadge").textContent = txt;
+    document.getElementById("evalLabelTop").textContent = disp < 0.5 ? txt : "";
+    document.getElementById("evalLabelBot").textContent = disp >= 0.5 ? txt : "";
   }
 
   function computeMaterial() {
     const b = game.board();
     const start = { p: 8, n: 2, b: 2, r: 2, q: 1 };
-    const alive = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+    const alive = { w: { p:0,n:0,b:0,r:0,q:0 }, b: { p:0,n:0,b:0,r:0,q:0 } };
     let score = 0;
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = b[r][c];
-        if (!p) continue;
-        if (p.type !== "k") alive[p.color][p.type]++;
-        score += (p.color === "w" ? 1 : -1) * PIECE_MAT[p.type];
-      }
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const p = b[r][c]; if (!p) continue;
+      if (p.type !== "k") alive[p.color][p.type]++;
+      score += (p.color === "w" ? 1 : -1) * PIECE_MAT[p.type];
     }
-    const lostByW = [], lostByB = [];
-    for (const pt of ["q", "r", "b", "n", "p"]) {
-      const mw = Math.max(0, start[pt] - alive.w[pt]);
-      const mb = Math.max(0, start[pt] - alive.b[pt]);
-      if (mw) lostByW.push(PIECE_GLYPHS["w" + pt].repeat(mw));
-      if (mb) lostByB.push(PIECE_GLYPHS["b" + pt].repeat(mb));
+    const lostW = [], lostB = [];
+    for (const pt of ["q","r","b","n","p"]) {
+      const mw = Math.max(0, start[pt] - alive.w[pt]), mb = Math.max(0, start[pt] - alive.b[pt]);
+      if (mw) lostW.push(PIECE_GLYPHS["w" + pt].repeat(mw));
+      if (mb) lostB.push(PIECE_GLYPHS["b" + pt].repeat(mb));
     }
-    return { score, lostByW: lostByW.join(""), lostByB: lostByB.join("") };
+    return { score, lostW: lostW.join(""), lostB: lostB.join("") };
   }
 
   function findKingSquare(color) {
     const b = game.board();
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = b[r][c];
-        if (p && p.type === "k" && p.color === color) {
-          return "abcdefgh"[c] + (8 - r);
-        }
-      }
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const p = b[r][c];
+      if (p && p.type === "k" && p.color === color) return "abcdefgh"[c] + (8 - r);
     }
     return null;
   }
 
-  function formatEvalCp(cp) {
-    if (Math.abs(cp) >= 90000) return cp > 0 ? "M+" : "M-";
-    return (cp >= 0 ? "+" : "") + (cp / 100).toFixed(2);
-  }
-
-  function updateAnalysisUI() {
-    const depth = 2; // Fast & crisp on mobile
-    currentBest = findBestMove(game, depth);
-    const cp = currentBest.scoreCp;
-    prevEvalCp = cp;
-
-    // Eval bar from bottom perspective
-    const capped = Math.max(-800, Math.min(800, cp));
-    const whiteRatio = 0.5 + capped / 1600;
-    const displayRatio = flipped ? 1 - whiteRatio : whiteRatio;
-    evalFillEl.style.height = (displayRatio * 100).toFixed(1) + "%";
-    evalBadgeEl.textContent = formatEvalCp(cp);
-
-    if (game.in_checkmate()) {
-      bestMoveTextEl.textContent = "👑 Мат на доске!";
-    } else if (game.game_over()) {
-      bestMoveTextEl.textContent = "🤝 Партия окончена";
-    } else if (currentBest.move) {
-      const m = currentBest.move;
-      bestMoveTextEl.textContent = `Лучший ход: ${m.san} (${m.from}${m.to})`;
-    } else {
-      bestMoveTextEl.textContent = "Нет доступных ходов";
-    }
-    moveQualityTextEl.textContent = lastQuality;
-    drawBestArrow();
-  }
-
   function render() {
     boardEl.innerHTML = "";
-    const hist = game.history({ verbose: true });
-    const lastMove = hist.length ? hist[hist.length - 1] : null;
-    const inCheck = game.in_check();
-    const checkSq = inCheck ? findKingSquare(game.turn()) : null;
+    const liveHist = game.history({ verbose: true });
+    const activePly = viewPly === null ? liveHist.length : viewPly;
+    const activeGame = getActiveBoard();
+    const hist = liveHist;
+    const lastMove = activePly > 0 ? liveHist[activePly - 1] : null;
+    const lastBadge = activePly > 0 ? moveBadges[activePly - 1] : null;
+    const inCheck = activeGame.in_check();
+    const checkSq = inCheck ? (() => {
+      const b = activeGame.board();
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+        const p = b[r][c]; if (p && p.type === "k" && p.color === activeGame.turn()) return "abcdefgh"[c] + (8 - r);
+      }
+      return null;
+    })() : null;
     const files = flipped ? ["h","g","f","e","d","c","b","a"] : ["a","b","c","d","e","f","g","h"];
     const ranks = flipped ? [1,2,3,4,5,6,7,8] : [8,7,6,5,4,3,2,1];
 
-    for (let ri = 0; ri < 8; ri++) {
-      for (let fi = 0; fi < 8; fi++) {
-        const sq = files[fi] + ranks[ri];
-        const fileIdx = "abcdefgh".indexOf(files[fi]);
-        const isLight = (fileIdx + ranks[ri]) % 2 === 1;
-        const div = document.createElement("div");
-        div.className = "sq " + (isLight ? "light" : "dark");
-        if (lastMove && (lastMove.from === sq || lastMove.to === sq)) div.classList.add("last");
-        if (selected === sq) div.classList.add("selected");
-        if (checkSq === sq) div.classList.add("check-king");
+    for (let ri = 0; ri < 8; ri++) for (let fi = 0; fi < 8; fi++) {
+      const sq = files[fi] + ranks[ri];
+      const fileIdx = "abcdefgh".indexOf(files[fi]);
+      const div = document.createElement("div");
+      div.className = "sq " + (((fileIdx + ranks[ri]) % 2 === 1) ? "light" : "dark");
+      if (lastMove && (lastMove.from === sq || lastMove.to === sq)) div.classList.add("last");
+      if (selected === sq) div.classList.add("selected");
+      if (checkSq === sq) div.classList.add("check-king");
 
-        if (fi === 0) {
-          const rLbl = document.createElement("span");
-          rLbl.className = "coord-rank";
-          rLbl.textContent = ranks[ri];
-          div.appendChild(rLbl);
-        }
-        if (ri === 7) {
-          const fLbl = document.createElement("span");
-          fLbl.className = "coord-file";
-          fLbl.textContent = files[fi];
-          div.appendChild(fLbl);
-        }
+      if (fxCoords && fi === 0) div.insertAdjacentHTML("beforeend", `<span class="coord-rank">${ranks[ri]}</span>`);
+      if (fxCoords && ri === 7) div.insertAdjacentHTML("beforeend", `<span class="coord-file">${files[fi]}</span>`);
 
-        const p = game.get(sq);
-        const moveObj = legalTargets.find(m => m.to === sq);
-        if (moveObj) {
-          const marker = document.createElement("div");
-          marker.className = (p || moveObj.flags.includes("e")) ? "ring" : "dot";
-          div.appendChild(marker);
-        }
-
-        if (p) {
-          const pEl = document.createElement("span");
-          pEl.className = "piece " + (p.color === "w" ? "white-p" : "black-p");
-          pEl.textContent = PIECE_GLYPHS[p.color + p.type];
-          div.appendChild(pEl);
-        }
-
-        div.addEventListener("click", () => onSquareClick(sq));
-        boardEl.appendChild(div);
+      const p = activeGame.get(sq);
+      const mv = legalTargets.find(m => m.to === sq);
+      if (mv) div.insertAdjacentHTML("beforeend", `<div class="${(p || mv.flags.includes("e")) ? "ring" : "dot"}"></div>`);
+      if (p) div.insertAdjacentHTML("beforeend", renderPieceHTML(p.color, p.type));
+      if (lastMove && lastMove.to === sq && lastBadge) {
+        div.insertAdjacentHTML("beforeend", `<span class="sq-badge" style="background:${lastBadge.color}">${lastBadge.sym}</span>`);
       }
+      div.addEventListener("click", () => onSquareClick(sq));
+      boardEl.appendChild(div);
     }
 
-    const { score, lostByW, lostByB } = computeMaterial();
-    const isWhiteTurn = game.turn() === "w";
-    turnStatusEl.textContent = game.game_over()
-      ? "Партия окончена"
-      : (isWhiteTurn ? "Ход белых" : "Ход чёрных") + (mode === "ai" ? (game.turn() === playerColor ? " • Ваш ход" : " • Думает ИИ") : "");
+    const { score, lostW, lostB } = computeMaterial();
+    const isW = game.turn() === "w";
+    document.getElementById("modeTitle").textContent = mode === "ai" ? `Бот (${["","Новичок","Средний","Сложный"][botLevel]})` : "Свободная доска";
+    document.getElementById("turnStatus").textContent = game.game_over() ? "Партия окончена" : (isW ? "Ход белых" : "Ход чёрных");
 
-    if (game.in_checkmate()) {
-      const winner = isWhiteTurn ? "Чёрные" : "Белые";
-      statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-red-600/90 text-white shadow-lg";
-      statusBannerEl.textContent = "👑 ОБЪЯВЛЕН МАТ! Победили " + winner;
+    const banner = document.getElementById("statusBanner");
+    if (flagLost) {
+      banner.className = "rounded-xl px-3 py-2 text-center text-sm font-extrabold bg-red-600 text-white shadow";
+      banner.textContent = "⏱️ ВРЕМЯ ВЫШЛО! Победили " + (flagLost === "w" ? "Чёрные" : "Белые");
+    } else if (viewPly !== null && viewPly < liveHist.length) {
+      banner.className = "rounded-xl px-3 py-1.5 text-center text-xs font-extrabold bg-[#3b5998] text-white shadow";
+      banner.textContent = `⏪ Просмотр хода ${activePly} из ${liveHist.length} (нажмите ▶| чтобы вернуться)`;
+    } else if (game.in_checkmate()) {
+      banner.className = "rounded-xl px-3 py-2 text-center text-sm font-extrabold bg-red-600 text-white shadow";
+      banner.textContent = "👑 ОБЪЯВЛЕН МАТ! Победили " + (isW ? "Чёрные" : "Белые");
     } else if (game.in_stalemate()) {
-      statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-amber-600/80 text-white";
-      statusBannerEl.textContent = "🤝 ПАТ! Ничья.";
+      banner.className = "rounded-xl px-3 py-2 text-center text-sm font-extrabold bg-amber-600 text-white";
+      banner.textContent = "🤝 ПАТ! Ничья.";
     } else if (game.in_draw()) {
-      statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-neutral-600 text-white";
-      statusBannerEl.textContent = "🤝 Ничья";
+      banner.className = "rounded-xl px-3 py-2 text-center text-sm font-extrabold bg-neutral-600 text-white";
+      banner.textContent = "🤝 Ничья";
+    } else if (getMateMoves(lastEvalCp)) {
+      const mm = getMateMoves(lastEvalCp);
+      const who = mm.winner === "w" ? "Белые" : "Чёрные";
+      const isGood = (mm.winner === playerColor);
+      banner.className = "rounded-xl px-3 py-2 text-center text-sm font-extrabold shadow " + (isGood ? "bg-[#1baca6] text-white" : "bg-red-600 text-white");
+      banner.textContent = `🚨 ОБЪЯВЛЕН МАТ В ${mm.moves} ${mateWord(mm.moves)}! (${who})`;
     } else if (inCheck) {
-      statusBannerEl.className = "rounded-xl px-3 py-2 text-center text-sm font-bold tracking-wide bg-orange-600/90 text-white";
-      statusBannerEl.textContent = "⚠️ ШАХ!";
-    } else {
-      statusBannerEl.className = "hidden";
+      banner.className = "rounded-xl px-3 py-2 text-center text-sm font-extrabold bg-orange-600 text-white";
+      banner.textContent = "⚠️ ШАХ!";
+    } else banner.className = "hidden";
+
+    const topIsB = !flipped;
+    document.getElementById("topAvatar").textContent = topIsB ? "♚" : "♔";
+    document.getElementById("botAvatar").textContent = topIsB ? "♔" : "♚";
+    document.getElementById("topLabel").textContent = topIsB ? (playerColor === "b" ? "Чёрные (вы)" : "Чёрные") : (playerColor === "w" ? "Белые (вы)" : "Белые");
+    document.getElementById("bottomLabel").textContent = topIsB ? (playerColor === "w" ? "Белые (вы)" : "Белые") : (playerColor === "b" ? "Чёрные (вы)" : "Чёрные");
+    document.getElementById("topCaptured").textContent = topIsB ? lostW : lostB;
+    document.getElementById("bottomCaptured").textContent = topIsB ? lostB : lostW;
+    document.getElementById("topMat").textContent = (topIsB ? -score : score) > 0 ? `+${topIsB ? -score : score}` : "";
+    document.getElementById("bottomMat").textContent = (topIsB ? score : -score) > 0 ? `+${topIsB ? score : -score}` : "";
+
+    const hb = document.getElementById("historyBox");
+    if (!hist.length) hb.innerHTML = '<span class="text-neutral-500">Сделайте первый ход на доске</span>';
+    else {
+      hb.innerHTML = "";
+      hist.forEach((m, i) => {
+        const pill = document.createElement("button");
+        const isCurrent = (i + 1 === activePly);
+        pill.className = "inline-flex items-center gap-1 px-1.5 py-0.5 rounded tabular-nums font-bold " +
+          (isCurrent ? "bg-[#81b64c] text-white" : "bg-[#33312d] text-neutral-100");
+        pill.textContent = (i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : "") + m.san;
+        if (moveBadges[i]) pill.insertAdjacentHTML("beforeend", `<span style="color:${isCurrent ? "#fff" : moveBadges[i].color}">${moveBadges[i].sym}</span>`);
+        pill.addEventListener("click", () => {
+          viewPly = (i + 1 === liveHist.length) ? null : (i + 1);
+          selected = null; legalTargets = []; hintMove = null;
+          render();
+        });
+        hb.appendChild(pill);
+      });
+      hb.scrollTop = hb.scrollHeight;
     }
 
-    const topIsBlack = !flipped;
-    document.getElementById("topLabel").textContent = topIsBlack
-      ? (playerColor === "b" ? "Чёрные (вы)" : "Чёрные")
-      : (playerColor === "w" ? "Белые (вы)" : "Белые");
-    document.getElementById("bottomLabel").textContent = topIsBlack
-      ? (playerColor === "w" ? "Белые (вы)" : "Белые")
-      : (playerColor === "b" ? "Чёрные (вы)" : "Чёрные");
-    document.getElementById("topCaptured").textContent = topIsBlack ? lostByW : lostByB;
-    document.getElementById("bottomCaptured").textContent = topIsBlack ? lostByB : lostByW;
-    const topDiff = topIsBlack ? -score : score;
-    const botDiff = topIsBlack ? score : -score;
-    document.getElementById("topMat").textContent = topDiff > 0 ? `+${topDiff}` : "";
-    document.getElementById("bottomMat").textContent = botDiff > 0 ? `+${botDiff}` : "";
-
-    const sanHist = game.history();
-    if (!sanHist.length) {
-      historyBoxEl.innerHTML = '<span class="text-neutral-500">Сделайте первый ход на доске</span>';
+    document.getElementById("sendBtnText").textContent = lastMove ? `Отправить ход «${lastMove.san}» в бот` : "Сделайте ход для отправки в бот";
+    const op = detectOpening(liveHist.slice(0, activePly));
+    const opBar = document.getElementById("openingBar");
+    if (op) {
+      opBar.classList.remove("hidden");
+      document.getElementById("openingName").textContent = "📖 " + op.name;
+      document.getElementById("openingPlan").textContent = op.plan;
     } else {
-      historyBoxEl.innerHTML = "";
-      for (let i = 0; i < sanHist.length; i += 2) {
-        const pair = document.createElement("span");
-        pair.className = "px-1.5 py-0.5 rounded bg-[#33312d] text-neutral-200 tabular-nums";
-        const num = Math.floor(i / 2) + 1;
-        pair.textContent = `${num}. ${sanHist[i]}${sanHist[i + 1] ? " " + sanHist[i + 1] : ""}`;
-        historyBoxEl.appendChild(pair);
-      }
-      historyBoxEl.scrollTop = historyBoxEl.scrollHeight;
+      opBar.classList.add("hidden");
     }
 
-    document.getElementById("sendBtnText").textContent = lastMove
-      ? `Отправить ход «${lastMove.san}» в бот`
-      : "Сделайте ход для отправки в бот";
-
-    updateAnalysisUI();
+    updateClockUI();
+    updateEvalUI(lastEvalCp);
+    drawHintArrow();
   }
 
   function scheduleAiMove() {
     clearTimeout(aiTimer);
     if (mode !== "ai" || game.game_over() || game.turn() === playerColor) return;
-    aiTimer = setTimeout(() => {
-      const best = findBestMove(game, 2);
-      if (best && best.move) {
+    aiTimer = setTimeout(async () => {
+      const ms = botLevel === 1 ? 150 : (botLevel === 2 ? 450 : 1000);
+      let best = await askStockfish(game.fen(), ms);
+      if (!best) {
+        const depth = botLevel === 1 ? 1 : (botLevel === 2 ? 2 : 3);
+        best = findBestMove(game, depth);
+      }
+      if (best && best.move && !game.game_over() && game.turn() !== playerColor) {
         executeMove(best.move, true);
       }
-    }, 320);
+    }, 260);
   }
 
   function executeMove(moveCfg, isAi = false) {
     const moverColor = game.turn();
-    const beforeCp = prevEvalCp;
     const res = game.move(moveCfg);
-    selected = null;
-    legalTargets = [];
+    selected = null; legalTargets = []; hintMove = null; viewPly = null;
     if (!res) return;
+    fullFenHistory.push(game.fen());
+    const tc = TIME_CONTROLS[tcIdx];
+    if (tc && tc.base > 0 && tc.inc > 0) clockSec[moverColor] += tc.inc;
+    if (game.game_over()) stopClock();
 
-    const afterEval = evaluateBoard(game);
-    const delta = moverColor === "w" ? (beforeCp - afterEval) : (afterEval - beforeCp);
-    const loss = Math.max(0, delta);
-    lastQuality = (isAi ? "ИИ: " : "Прошлый ход: ") + `${res.san} — ${classifyMoveLoss(loss)}`;
-
-    if (game.in_checkmate()) playSound("mate");
+    // 1. Instant 60fps visual feedback & sound before heavy engine math
+    if (puzzleMode) {
+      const pz = PUZZLES[puzzleIdx];
+      const playedUci = res.from + res.to + (res.promotion || "");
+      if (playedUci === pz.solution || game.in_checkmate()) {
+        puzzleStreak++;
+        document.getElementById("puzzleStreak").textContent = `🔥 ${puzzleStreak}`;
+        showToast("Верно! Задача решена!");
+        spawnConfetti();
+      }
+    }
+    if (game.in_checkmate()) { playSound("mate"); spawnConfetti(); }
     else if (game.in_check()) playSound("check");
     else if (res.captured) playSound("capture");
     else playSound("move");
 
     render();
-    if (!isAi) scheduleAiMove();
+    animatePieceSlide(res.from, res.to, res.color, res.promotion || res.piece);
+
+    // 2. Non-blocking evaluation on next frame so animations never stutter
+    const savedBefore = cachedBestBefore;
+    setTimeout(() => {
+      const beforeCp = savedBefore ? savedBefore.scoreCp : evaluateBoard(game);
+      const wasBest = savedBefore && savedBefore.move && savedBefore.move.from === res.from && savedBefore.move.to === res.to;
+      const wasOnly = wasBest && (savedBefore.gapCp || 0) >= 85;
+      const isSac = !!(res.captured && PIECE_VAL[res.piece] > PIECE_VAL[res.captured] + 150);
+      const afterObj = findBestMove(game, 2);
+      const loss = Math.max(0, moverColor === "w" ? (beforeCp - afterObj.scoreCp) : (afterObj.scoreCp - beforeCp));
+      const q = classifyMove(loss, wasOnly, isSac);
+
+      moveBadges.push(q);
+      evalHistory.push(Math.max(-900, Math.min(900, afterObj.scoreCp)));
+      lastEvalCp = afterObj.scoreCp;
+      cachedBestBefore = afterObj;
+
+      document.getElementById("qualityBadge").style.background = q.color;
+      document.getElementById("qualityBadge").textContent = q.sym;
+      document.getElementById("moveReviewTitle").style.color = q.color;
+      document.getElementById("moveReviewTitle").textContent = `${res.san} — ${q.label}`;
+      document.getElementById("moveReviewSub").textContent = `Оценка: ${formatEvalCp(afterObj.scoreCp)} • Потеря: ${(loss / 100).toFixed(2)}`;
+      render();
+      if (!isAi) scheduleAiMove();
+    }, 35);
   }
 
   function openPromoModal(from, to, color) {
-    promoChoicesEl.innerHTML = "";
-    for (const pt of ["q", "r", "b", "n"]) {
+    const pc = document.getElementById("promoChoices");
+    pc.innerHTML = "";
+    for (const pt of ["q","r","b","n"]) {
       const b = document.createElement("button");
-      b.className = "w-12 h-12 rounded-xl bg-[#34322e] border border-[#524e49] text-3xl flex items-center justify-center";
-      b.textContent = PIECE_GLYPHS[color + pt];
+      b.className = "w-14 h-14 rounded-xl bg-[#33312d] border border-[#524e49] p-1 flex items-center justify-center";
+      b.innerHTML = renderPieceHTML(color, pt);
       b.addEventListener("click", () => {
-        promoModalEl.classList.add("hidden");
+        document.getElementById("promoModal").classList.add("hidden");
         executeMove({ from, to, promotion: pt }, false);
       });
-      promoChoicesEl.appendChild(b);
+      pc.appendChild(b);
     }
-    promoModalEl.classList.remove("hidden");
+    document.getElementById("promoModal").classList.remove("hidden");
   }
 
   function onSquareClick(sq) {
-    if (game.game_over()) return;
+    if (game.game_over() || flagLost) return;
+    if (viewPly !== null) { showToast("Вернитесь в конец партии (▶|)"); return; }
     if (mode === "ai" && game.turn() !== playerColor) return;
-    const clickedPiece = game.get(sq);
-
+    const p = game.get(sq);
     if (selected) {
       const matches = legalTargets.filter(m => m.to === sq);
       if (matches.length) {
-        if (matches.some(m => m.promotion)) {
-          openPromoModal(selected, sq, game.turn());
-        } else {
-          executeMove({ from: selected, to: sq }, false);
-        }
+        if (matches.some(m => m.promotion)) openPromoModal(selected, sq, game.turn());
+        else executeMove({ from: selected, to: sq }, false);
         return;
       }
-      if (clickedPiece && clickedPiece.color === game.turn() && sq !== selected) {
-        selected = sq;
-        legalTargets = game.moves({ square: sq, verbose: true });
-        render();
-        return;
+      if (p && p.color === game.turn() && sq !== selected) { selected = sq; legalTargets = game.moves({ square: sq, verbose: true }); render(); return; }
+      selected = null; legalTargets = []; render(); return;
+    }
+    if (p && p.color === game.turn()) { selected = sq; legalTargets = game.moves({ square: sq, verbose: true }); render(); }
+  }
+
+  function openAnalysisModal() {
+    const countsW = {}, countsB = {};
+    Object.keys(QUALITY).forEach(k => { countsW[k] = 0; countsB[k] = 0; });
+    const lossSum = { w: 0, b: 0 }, moveCnt = { w: 0, b: 0 };
+
+    moveBadges.forEach((b, i) => {
+      const side = i % 2 === 0 ? "w" : "b";
+      moveCnt[side]++;
+      const key = Object.keys(QUALITY).find(k => QUALITY[k].sym === b.sym) || "good";
+      if (side === "w") countsW[key]++; else countsB[key]++;
+      const approxLoss = { brilliant: 0, great: 5, best: 10, good: 30, inaccuracy: 85, mistake: 170, blunder: 350 }[key];
+      lossSum[side] += approxLoss;
+    });
+
+    const calcAcc = (side) => moveCnt[side] === 0 ? "—" : Math.max(15, Math.min(100, Math.round(100 - (lossSum[side] / moveCnt[side]) * 0.25))) + "%";
+    document.getElementById("accWhite").textContent = calcAcc("w");
+    document.getElementById("accBlack").textContent = calcAcc("b");
+
+    // Draw SVG eval graph
+    const svg = document.getElementById("evalGraph");
+    const pts = evalHistory.map((v, i) => {
+      const x = evalHistory.length === 1 ? 0 : (i / (evalHistory.length - 1)) * 300;
+      const y = 35 - (v / 900) * 30;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    svg.innerHTML = `<line x1="0" y1="35" x2="300" y2="35" stroke="#44413c" stroke-dasharray="4,3"/><polyline points="${pts}" fill="none" stroke="#81b64c" stroke-width="2.5"/>`;
+
+    const ac = document.getElementById("analysisCounts");
+    ac.innerHTML = "";
+    Object.keys(QUALITY).forEach(k => {
+      const q = QUALITY[k];
+      ac.insertAdjacentHTML("beforeend", `<div class="flex items-center justify-between bg-[#2c2a27] px-2 py-1 rounded border border-[#3d3a36]"><span style="color:${q.color}" class="font-extrabold">${q.sym} ${q.label}</span><span class="font-bold tabular-nums">${countsW[k]} / ${countsB[k]}</span></div>`);
+    });
+
+    document.getElementById("analysisModal").classList.remove("hidden");
+  }
+
+  function enterGame(newMode) {
+    mode = newMode;
+    flipped = playerColor === "b";
+    stopClock();
+    game = new Chess();
+    fullFenHistory = [game.fen()];
+    viewPly = null; flagLost = null;
+    const tc = TIME_CONTROLS[tcIdx];
+    clockSec = { w: tc.base, b: tc.base };
+    selected = null; legalTargets = []; hintMove = null; moveBadges = []; evalHistory = [0]; lastEvalCp = 0; cachedBestBefore = null;
+    startScreen.classList.add("hidden");
+    gameScreen.classList.remove("hidden");
+    document.getElementById("qualityBadge").style.background = "#3a3834";
+    document.getElementById("qualityBadge").textContent = "♟";
+    document.getElementById("moveReviewTitle").style.color = "#f5f5f5";
+    document.getElementById("moveReviewTitle").textContent = "Партия началась";
+    document.getElementById("moveReviewSub").textContent = "Нажмите «Подсказка» для лучшего хода";
+    render();
+    startClockIfNeeded();
+    scheduleAiMove();
+  }
+
+  // Menu listeners
+  document.getElementById("menuWhiteBtn").addEventListener("click", (e) => {
+    playerColor = "w"; e.currentTarget.classList.add("active"); document.getElementById("menuBlackBtn").classList.remove("active");
+  });
+  document.getElementById("menuBlackBtn").addEventListener("click", (e) => {
+    playerColor = "b"; e.currentTarget.classList.add("active"); document.getElementById("menuWhiteBtn").classList.remove("active");
+  });
+  [1,2,3].forEach(lvl => {
+    document.getElementById(`lvl${lvl}Btn`).addEventListener("click", () => {
+      botLevel = lvl;
+      [1,2,3].forEach(k => document.getElementById(`lvl${k}Btn`).classList.toggle("active", k === lvl));
+    });
+  });
+  document.getElementById("startAiBtn").addEventListener("click", () => enterGame("ai"));
+  document.getElementById("startSelfBtn").addEventListener("click", () => enterGame("self"));
+  document.getElementById("startAnalyzeBtn").addEventListener("click", () => { enterGame("self"); openAnalysisModal(); });
+
+  // Game listeners
+  document.getElementById("backMenuBtn").addEventListener("click", () => {
+    clearTimeout(aiTimer); stopClock(); gameScreen.classList.add("hidden"); startScreen.classList.remove("hidden");
+  });
+  document.getElementById("hintBtn").addEventListener("click", async () => {
+    const activeG = getActiveBoard();
+    if (activeG.game_over()) { showToast("Партия окончена"); return; }
+    document.getElementById("moveReviewSub").textContent = sfReady ? "Stockfish анализирует позицию..." : "Считаю лучший ход...";
+    const fenNow = activeG.fen();
+    let best = await askStockfish(fenNow, sfThinkMs);
+    if (!best) best = findBestMove(activeG, 3);
+    if (best && best.move) {
+      hintMove = best.move;
+      if (viewPly === null) { cachedBestBefore = best; lastEvalCp = best.scoreCp; }
+      const badge = Math.abs(best.scoreCp) >= 90000 ? QUALITY.brilliant : QUALITY.best;
+      document.getElementById("qualityBadge").style.background = badge.color;
+      document.getElementById("qualityBadge").textContent = badge.sym;
+      document.getElementById("moveReviewTitle").style.color = badge.color;
+      const _mm = getMateMoves(best.scoreCp);
+      document.getElementById("moveReviewTitle").textContent = _mm ? `Мат в ${_mm.moves} ${mateWord(_mm.moves)}: ${best.move.san}` : `Лучший ход: ${best.move.san}`;
+      const engLabel = best.engine === "sf" ? `${best.label || "SF"} гл. ${best.depth}` : "JS";
+      document.getElementById("moveReviewSub").textContent = `${best.move.from} → ${best.move.to} • ${formatEvalCp(best.scoreCp)} (${engLabel})`;
+
+      const mpvBox = document.getElementById("multiPvBox");
+      if (best.lines && Object.keys(best.lines).length) {
+        mpvBox.classList.remove("hidden");
+        mpvBox.innerHTML = "";
+        [1, 2, 3].forEach(idx => {
+          const ln = best.lines[idx];
+          if (!ln || !ln.pv.length) return;
+          const tmp = new Chess(fenNow);
+          const sans = [];
+          for (const u of ln.pv) {
+            const mv = tmp.move({ from: u.slice(0,2), to: u.slice(2,4), promotion: u.length >= 5 ? u[4] : undefined });
+            if (!mv) break;
+            sans.push(mv.san);
+          }
+          const col = idx === 1 ? "text-[#5eead4]" : idx === 2 ? "text-[#7dd3fc]" : "text-neutral-300";
+          mpvBox.insertAdjacentHTML("beforeend", `<div class="flex items-center justify-between gap-2 bg-[#2c2a27] rounded px-2 py-1"><span class="font-bold ${col} truncate">${idx}. ${sans.join(" ")}</span><span class="font-black tabular-nums shrink-0">${formatEvalCp(ln.scoreCp)}</span></div>`);
+        });
+      } else {
+        mpvBox.classList.add("hidden");
       }
-      selected = null;
-      legalTargets = [];
-      render();
-      return;
+
+      updateEvalUI(best.scoreCp); drawHintArrow();
     }
-
-    if (clickedPiece && clickedPiece.color === game.turn()) {
-      selected = sq;
-      legalTargets = game.moves({ square: sq, verbose: true });
-      render();
-    }
-  }
-
-  function syncModeButtons() {
-    document.getElementById("playWhiteBtn").classList.toggle("active", playerColor === "w");
-    document.getElementById("playBlackBtn").classList.toggle("active", playerColor === "b");
-    document.getElementById("modeAnalysisBtn").classList.toggle("active", mode === "analysis");
-    document.getElementById("modeVsAiBtn").classList.toggle("active", mode === "ai");
-  }
-
-  document.getElementById("playWhiteBtn").addEventListener("click", () => {
-    playerColor = "w";
-    flipped = false;
-    syncModeButtons();
-    render();
-    scheduleAiMove();
-    showToast("Вы играете белыми");
-  });
-
-  document.getElementById("playBlackBtn").addEventListener("click", () => {
-    playerColor = "b";
-    flipped = true;
-    syncModeButtons();
-    render();
-    scheduleAiMove();
-    showToast("Вы играете чёрными");
-  });
-
-  document.getElementById("modeAnalysisBtn").addEventListener("click", () => {
-    clearTimeout(aiTimer);
-    mode = "analysis";
-    showArrow = true;
-    syncModeButtons();
-    render();
-    showToast("Режим анализа");
-  });
-
-  document.getElementById("modeVsAiBtn").addEventListener("click", () => {
-    mode = "ai";
-    syncModeButtons();
-    render();
-    scheduleAiMove();
-    showToast("Спарринг против ИИ");
-  });
-
-  document.getElementById("toggleArrowBtn").addEventListener("click", () => {
-    showArrow = !showArrow;
-    drawBestArrow();
-    showToast(showArrow ? "Стрелка включена" : "Стрелка скрыта");
   });
 
   document.getElementById("undoBtn").addEventListener("click", () => {
     clearTimeout(aiTimer);
-    if (mode === "ai" && game.history().length >= 2) {
-      game.undo();
-      game.undo();
-    } else {
-      game.undo();
-    }
-    selected = null;
-    legalTargets = [];
-    lastQuality = "";
-    render();
-    showToast("Ход отменён");
+    viewPly = null; flagLost = null;
+    if (mode === "ai" && game.history().length >= 2) { game.undo(); game.undo(); moveBadges.pop(); moveBadges.pop(); evalHistory.pop(); evalHistory.pop(); fullFenHistory.pop(); fullFenHistory.pop(); }
+    else { game.undo(); moveBadges.pop(); evalHistory.pop(); fullFenHistory.pop(); }
+    if (!fullFenHistory.length) fullFenHistory = [new Chess().fen()];
+    if (!evalHistory.length) evalHistory = [0];
+    selected = null; legalTargets = []; hintMove = null; cachedBestBefore = null;
+    lastEvalCp = evaluateBoard(game); render();
+  });
+  document.getElementById("flipBtn").addEventListener("click", () => { flipped = !flipped; render(); });
+  document.getElementById("styleBtn").addEventListener("click", () => { buildStyleSelectors(); document.getElementById("styleModal").classList.remove("hidden"); });
+  document.getElementById("closeStyleBtn").addEventListener("click", () => document.getElementById("styleModal").classList.add("hidden"));
+  document.getElementById("analyzeBtn").addEventListener("click", openAnalysisModal);
+  document.getElementById("closeAnalysisBtn").addEventListener("click", () => document.getElementById("analysisModal").classList.add("hidden"));
+  document.getElementById("newBtn").addEventListener("click", () => enterGame(mode));
+  document.getElementById("soundBtn").addEventListener("click", (e) => { muted = !muted; e.currentTarget.textContent = muted ? "🔇" : "🔊"; });
+
+  // FX Toggles
+  document.getElementById("fxGlossBtn").addEventListener("click", (e) => { fxGloss = !fxGloss; e.currentTarget.classList.toggle("active", fxGloss); applyVisualSettings(); });
+  document.getElementById("fxGlowBtn").addEventListener("click", (e) => { fxGlow = !fxGlow; e.currentTarget.classList.toggle("active", fxGlow); applyVisualSettings(); });
+  document.getElementById("fxCoordsBtn").addEventListener("click", (e) => { fxCoords = !fxCoords; e.currentTarget.classList.toggle("active", fxCoords); render(); });
+  document.getElementById("fxConfettiBtn").addEventListener("click", (e) => { fxConfetti = !fxConfetti; e.currentTarget.classList.toggle("active", fxConfetti); });
+
+  [["arrTealBtn","#1baca6"],["arrGoldBtn","#f59e0b"],["arrGreenBtn","#22a83a"]].forEach(([id, col]) => {
+    document.getElementById(id).addEventListener("click", () => {
+      arrowColor = col;
+      ["arrTealBtn","arrGoldBtn","arrGreenBtn"].forEach(k => document.getElementById(k).classList.toggle("active", k === id));
+      applyVisualSettings(); drawHintArrow();
+    });
   });
 
-  document.getElementById("flipBtn").addEventListener("click", () => {
-    flipped = !flipped;
-    render();
-  });
-
-  document.getElementById("themeBtn").addEventListener("click", () => {
-    themeIdx = (themeIdx + 1) % THEMES.length;
-    applyTheme();
-    showToast("Тема: " + THEMES[themeIdx].name);
-  });
-
-  document.getElementById("newBtn").addEventListener("click", () => {
-    clearTimeout(aiTimer);
-    game = new Chess();
-    selected = null;
-    legalTargets = [];
-    lastQuality = "";
-    render();
-    scheduleAiMove();
-    showToast("Новая партия");
-  });
-
-  document.getElementById("soundBtn").addEventListener("click", (e) => {
-    muted = !muted;
-    e.currentTarget.textContent = muted ? "🔇" : "🔊";
+  document.getElementById("loadPgnBtn").addEventListener("click", () => {
+    const raw = document.getElementById("pgnInput").value.trim();
+    if (!raw) { showToast("Вставьте PGN"); return; }
+    const test = new Chess();
+    if (!test.load_pgn(raw)) { showToast("Не удалось прочитать PGN"); return; }
+    const moves = test.history({ verbose: true });
+    game = new Chess(); moveBadges = []; evalHistory = [0];
+    moves.forEach(m => {
+      const mover = game.turn();
+      const b = findBestMove(game, 1);
+      game.move(m);
+      const a = evaluateBoard(game);
+      const loss = Math.max(0, mover === "w" ? (b.scoreCp - a) : (a - b.scoreCp));
+      moveBadges.push(classifyMove(loss, false, false));
+      evalHistory.push(Math.max(-900, Math.min(900, a)));
+    });
+    lastEvalCp = evaluateBoard(game); cachedBestBefore = null;
+    document.getElementById("analysisModal").classList.add("hidden");
+    render(); openAnalysisModal(); showToast("PGN разобран");
   });
 
   document.getElementById("copyPgnBtn").addEventListener("click", () => {
     const pgn = game.pgn() || "*";
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(pgn).then(() => showToast("PGN скопирован")).catch(() => fallbackCopy(pgn));
-    } else {
-      fallbackCopy(pgn);
-    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn).then(() => showToast("PGN скопирован")).catch(() => fallbackCopy(pgn));
+    else fallbackCopy(pgn);
   });
 
-  function fallbackCopy(text) {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand("copy"); showToast("Скопировано"); } catch (e) { showToast("Не удалось скопировать"); }
+  function fallbackCopy(t) {
+    const ta = document.createElement("textarea"); ta.value = t;
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); showToast("Скопировано"); } catch (e) {}
     ta.remove();
   }
 
   document.getElementById("sendBtn").addEventListener("click", () => {
     const hist = game.history({ verbose: true });
-    if (!hist.length) {
-      showToast("Сначала сделайте ход на доске");
-      return;
-    }
+    if (!hist.length) { showToast("Сделайте ход"); return; }
     const last = hist[hist.length - 1];
-    const payload = JSON.stringify({
-      move: last.san,
-      uci: last.from + last.to + (last.promotion || ""),
-      fen: game.fen(),
-      color: playerColor,
-    });
+    const payload = JSON.stringify({ move: last.san, uci: last.from + last.to + (last.promotion || ""), fen: game.fen(), color: playerColor });
     if (tg && typeof tg.sendData === "function") {
-      try {
-        tg.sendData(payload);
-        showToast("Отправлено в бот: " + last.san);
-        return;
-      } catch (e) {}
+      try { tg.sendData(payload); showToast("Отправлено в бот: " + last.san); return; } catch (e) {}
     }
-    fallbackCopy(last.san);
-    showToast("Ход «" + last.san + "» скопирован");
+    fallbackCopy(last.san); showToast("Ход «" + last.san + "» скопирован");
   });
 
-  applyTheme();
-  syncModeButtons();
-  render();
+  // Time control selector
+  [0,1,2,3,4].forEach(idx => {
+    document.getElementById(`tc${idx}Btn`).addEventListener("click", () => {
+      tcIdx = idx;
+      [0,1,2,3,4].forEach(k => document.getElementById(`tc${k}Btn`).classList.toggle("active", k === idx));
+    });
+  });
+
+  // Opening plan toggle
+  document.getElementById("openingBar").addEventListener("click", () => {
+    document.getElementById("openingPlan").classList.toggle("hidden");
+  });
+
+  // Replay controls
+  document.getElementById("firstMoveBtn").addEventListener("click", () => {
+    if (!game.history().length) return;
+    viewPly = 0; selected = null; legalTargets = []; hintMove = null; render();
+  });
+  document.getElementById("prevMoveBtn").addEventListener("click", () => {
+    const len = game.history().length;
+    if (!len) return;
+    const cur = viewPly === null ? len : viewPly;
+    viewPly = Math.max(0, cur - 1); selected = null; legalTargets = []; hintMove = null; render();
+  });
+  document.getElementById("nextMoveBtn").addEventListener("click", () => {
+    const len = game.history().length;
+    if (!len || viewPly === null) return;
+    const next = Math.min(len, viewPly + 1);
+    viewPly = (next === len) ? null : next; selected = null; legalTargets = []; hintMove = null; render();
+  });
+  document.getElementById("lastMoveBtn").addEventListener("click", () => {
+    viewPly = null; selected = null; legalTargets = []; hintMove = null; render();
+  });
+
+  // SF 19 Think time selector
+  [[0, 300], [1, 1000], [2, 3000]].forEach(([idx, ms]) => {
+    document.getElementById(`sfTime${idx}Btn`).addEventListener("click", () => {
+      sfThinkMs = ms;
+      [0,1,2].forEach(k => {
+        const el = document.getElementById(`sfTime${k}Btn`);
+        el.className = "px-2 py-0.5 rounded text-[10px] font-bold " + (k === idx ? "bg-[#81b64c] text-white" : "bg-[#33312d] text-neutral-300");
+      });
+      showToast(`Время SF 19: ${ms / 1000} с`);
+    });
+  });
+
+  // Puzzles mode
+  function loadPuzzle(idx) {
+    puzzleIdx = idx % PUZZLES.length;
+    const pz = PUZZLES[puzzleIdx];
+    puzzleMode = true;
+    mode = "self";
+    stopClock();
+    game = new Chess(pz.fen);
+    playerColor = game.turn();
+    flipped = (playerColor === "b");
+    fullFenHistory = [game.fen()];
+    viewPly = null; flagLost = null; selected = null; legalTargets = []; hintMove = null;
+    moveBadges = []; evalHistory = [0]; lastEvalCp = 0; cachedBestBefore = null;
+    startScreen.classList.add("hidden");
+    gameScreen.classList.remove("hidden");
+    document.getElementById("puzzleBar").classList.remove("hidden");
+    document.getElementById("puzzleTitle").textContent = `🧩 ${pz.title}`;
+    document.getElementById("puzzleDesc").textContent = pz.desc;
+    document.getElementById("puzzleStreak").textContent = `🔥 ${puzzleStreak}`;
+    document.getElementById("multiPvBox").classList.add("hidden");
+    render();
+  }
+
+  document.getElementById("startPuzzlesBtn").addEventListener("click", () => loadPuzzle(puzzleIdx));
+  document.getElementById("nextPuzzleBtn").addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
+
+  // Hide puzzle bar when entering regular modes
+  document.getElementById("startAiBtn").addEventListener("click", () => { puzzleMode = false; document.getElementById("puzzleBar").classList.add("hidden"); document.getElementById("multiPvBox").classList.add("hidden"); });
+  document.getElementById("startSelfBtn").addEventListener("click", () => { puzzleMode = false; document.getElementById("puzzleBar").classList.add("hidden"); document.getElementById("multiPvBox").classList.add("hidden"); });
+
+  // FEN Editor modal
+  document.getElementById("startFenBtn").addEventListener("click", () => document.getElementById("fenModal").classList.remove("hidden"));
+  document.getElementById("closeFenBtn").addEventListener("click", () => document.getElementById("fenModal").classList.add("hidden"));
+  document.querySelectorAll(".fen-preset").forEach(btn => {
+    btn.addEventListener("click", () => { document.getElementById("fenInput").value = btn.getAttribute("data-fen"); });
+  });
+  document.getElementById("loadFenBtn").addEventListener("click", () => {
+    const raw = document.getElementById("fenInput").value.trim();
+    if (!raw) { showToast("Вставьте FEN"); return; }
+    const test = new Chess();
+    if (!test.load(raw)) { showToast("Некорректный FEN"); return; }
+    puzzleMode = false;
+    mode = "self";
+    stopClock();
+    game = test;
+    playerColor = game.turn();
+    flipped = (playerColor === "b");
+    fullFenHistory = [game.fen()];
+    viewPly = null; flagLost = null; selected = null; legalTargets = []; hintMove = null;
+    moveBadges = []; evalHistory = [0]; lastEvalCp = 0; cachedBestBefore = null;
+    document.getElementById("fenModal").classList.add("hidden");
+    document.getElementById("puzzleBar").classList.add("hidden");
+    document.getElementById("multiPvBox").classList.add("hidden");
+    startScreen.classList.add("hidden");
+    gameScreen.classList.remove("hidden");
+    render();
+    showToast("Позиция загружена");
+  });
+
+  applyVisualSettings();
+  buildStyleSelectors();
+  initStockfish();
 })();
 </script>
 </body>
