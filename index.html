@@ -175,6 +175,23 @@
     background: var(--sq-last-dark) !important;
   }
   .sq.light.selected { background: var(--sq-last-light) !important; }
+  .sq.premove-sq {
+    box-shadow: inset 0 0 0 3.5px rgba(239, 68, 68, 0.9), inset 0 0 12px rgba(239, 68, 68, 0.35) !important;
+  }
+  .sq.user-mark {
+    box-shadow: inset 0 0 0 3px rgba(245, 158, 11, 0.85) !important;
+    background: rgba(245, 158, 11, 0.28) !important;
+  }
+  .drag-ghost {
+    position: fixed;
+    width: 64px; height: 64px;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%, -50%) scale(1.16);
+    filter: drop-shadow(0 10px 18px rgba(0,0,0,0.55));
+    will-change: transform;
+  }
+
   .sq.check-king {
     background: radial-gradient(circle, #ff453a 0%, #c91d1d 68%, transparent 100%) !important;
   }
@@ -346,6 +363,14 @@
         </div>
       </button>
 
+      <button id="startE4TrainerBtn" class="menu-card flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-[#f59e0b]/20 border border-[#f59e0b]/50 flex items-center justify-center text-2xl">📚</div>
+        <div>
+          <div class="text-sm font-extrabold">Дебютный тренер (1. e4)</div>
+          <div class="text-xs text-neutral-400">Сицилианка, Каро-Канн, Французская и e5 с контролем теории</div>
+        </div>
+      </button>
+
       <button id="startAnalyzeBtn" class="menu-card flex items-center gap-3.5">
         <div class="w-11 h-11 rounded-xl bg-[#1baca6]/20 border border-[#1baca6]/50 flex items-center justify-center text-2xl">📊</div>
         <div>
@@ -398,7 +423,10 @@
               <div id="moveReviewSub" class="text-[10.5px] text-neutral-400 truncate">Нажмите «Подсказка» для MultiPV 3</div>
             </div>
           </div>
-          <button id="hintBtn" class="btn-hint shrink-0">💡 SF 19</button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="retryErrBtn" class="hidden px-2 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-extrabold">↺ Исправить</button>
+            <button id="hintBtn" class="btn-hint">💡 SF 19</button>
+          </div>
         </div>
         <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#302e2a]">
           <span class="text-[10px] font-bold text-neutral-400 uppercase">Время расчёта:</span>
@@ -579,6 +607,10 @@
       <div class="bg-[#2c2a27] rounded-xl p-2 border border-[#3d3a36]">
         <div class="text-[10px] text-neutral-400 font-bold uppercase mb-1">График оценки</div>
         <svg id="evalGraph" viewBox="0 0 300 70" class="w-full h-16 rounded bg-[#1f1e1b]"></svg>
+      </div>
+      <div class="bg-[#2c2a27] rounded-xl p-2 border border-[#3d3a36]">
+        <div class="text-[10px] text-neutral-400 font-bold uppercase mb-1">Ключевые переломные ходы</div>
+        <div id="keyMomentsBox" class="flex flex-col gap-1 text-xs max-h-28 overflow-y-auto"></div>
       </div>
       <div id="analysisCounts" class="grid grid-cols-2 gap-1.5 text-xs"></div>
       <div class="bg-[#2c2a27] rounded-xl p-2.5 border border-[#3d3a36]">
@@ -1874,7 +1906,396 @@
     document.getElementById(id).addEventListener("click", () => {
       arrowColor = col;
       ["arrTealBtn","arrGoldBtn","arrGreenBtn"].forEach(k => document.getElementById(k).classList.toggle("active", k === id));
-      applyVisualSettings(); drawHintArrow();
+    
+  // ===== PERSISTENCE (localStorage) =====
+  const STORAGE_KEY = "chess_studio_pro_v1";
+  let premove = null; // { from, to }
+  let userArrows = []; // [{ from, to }]
+  let userMarks = new Set();
+  let drawStartSq = null;
+  let e4TrainerMode = false;
+  let lastErrorPly = null; // 1-based ply of last mistake/blunder
+  let personalPuzzles = [];
+
+  function haptic(kind) {
+    if (!tg || !tg.HapticFeedback) return;
+    try {
+      if (kind === "light") tg.HapticFeedback.impactOccurred("light");
+      else if (kind === "medium") tg.HapticFeedback.impactOccurred("medium");
+      else if (kind === "heavy") tg.HapticFeedback.impactOccurred("heavy");
+      else if (kind === "success") tg.HapticFeedback.notificationOccurred("success");
+      else if (kind === "error") tg.HapticFeedback.notificationOccurred("error");
+    } catch (e) {}
+  }
+
+  function saveState() {
+    try {
+      const data = {
+        themeIdx, pieceStyle, fxGloss, fxGlow, fxCoords, fxConfetti, arrowColor, muted,
+        botLevel, tcIdx, playerColor, mode, e4TrainerMode,
+        pgn: game.pgn(),
+        moveBadges: moveBadges.map(b => Object.keys(QUALITY).find(k => QUALITY[k].sym === b.sym) || "good"),
+        evalHistory, moveAccuracies, lastEvalCp,
+        puzzleStreak, personalPuzzles: personalPuzzles.slice(0, 25),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {}
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (typeof d.themeIdx === "number") themeIdx = d.themeIdx;
+      if (typeof d.pieceStyle === "string") pieceStyle = d.pieceStyle;
+      if (typeof d.fxGloss === "boolean") fxGloss = d.fxGloss;
+      if (typeof d.fxGlow === "boolean") fxGlow = d.fxGlow;
+      if (typeof d.fxCoords === "boolean") fxCoords = d.fxCoords;
+      if (typeof d.fxConfetti === "boolean") fxConfetti = d.fxConfetti;
+      if (typeof d.arrowColor === "string") arrowColor = d.arrowColor;
+      if (typeof d.muted === "boolean") muted = d.muted;
+      if (typeof d.botLevel === "number") botLevel = d.botLevel;
+      if (typeof d.tcIdx === "number") tcIdx = d.tcIdx;
+      if (d.playerColor === "w" || d.playerColor === "b") playerColor = d.playerColor;
+      if (typeof d.puzzleStreak === "number") puzzleStreak = d.puzzleStreak;
+      if (Array.isArray(d.personalPuzzles)) personalPuzzles = d.personalPuzzles;
+
+      document.getElementById("soundBtn").textContent = muted ? "🔇" : "🔊";
+      document.getElementById("fxGlossBtn").classList.toggle("active", fxGloss);
+      document.getElementById("fxGlowBtn").classList.toggle("active", fxGlow);
+      document.getElementById("fxCoordsBtn").classList.toggle("active", fxCoords);
+      document.getElementById("fxConfettiBtn").classList.toggle("active", fxConfetti);
+      [1,2,3].forEach(k => document.getElementById(`lvl${k}Btn`).classList.toggle("active", k === botLevel));
+      [0,1,2,3,4].forEach(k => document.getElementById(`tc${k}Btn`).classList.toggle("active", k === tcIdx));
+      document.getElementById("menuWhiteBtn").classList.toggle("active", playerColor === "w");
+      document.getElementById("menuBlackBtn").classList.toggle("active", playerColor === "b");
+
+      if (d.pgn && d.pgn.trim()) {
+        const tmp = new Chess();
+        if (tmp.load_pgn(d.pgn)) {
+          game = tmp;
+          const hist = game.history({ verbose: true });
+          fullFenHistory = [new Chess().fen()];
+          const g2 = new Chess();
+          hist.forEach(m => { g2.move(m); fullFenHistory.push(g2.fen()); });
+          if (Array.isArray(d.moveBadges) && d.moveBadges.length === hist.length) {
+            moveBadges = d.moveBadges.map(k => QUALITY[k] || QUALITY.good);
+          }
+          if (Array.isArray(d.evalHistory) && d.evalHistory.length) evalHistory = d.evalHistory;
+          if (Array.isArray(d.moveAccuracies)) moveAccuracies = d.moveAccuracies;
+          if (typeof d.lastEvalCp === "number") lastEvalCp = d.lastEvalCp;
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Enhanced sounds for !! and ??
+  const _origPlaySound = playSound;
+  playSound = function(type) {
+    if (muted) return;
+    if (type === "brilliant" || type === "blunder") {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === "brilliant") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(587, now);
+          osc.frequency.setValueAtTime(880, now + 0.07);
+          osc.frequency.setValueAtTime(1174, now + 0.14);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.start(now); osc.stop(now + 0.35);
+          return;
+        } else {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(175, now);
+          osc.frequency.exponentialRampToValueAtTime(62, now + 0.24);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          osc.start(now); osc.stop(now + 0.27);
+          return;
+        }
+      } catch (e) {}
+    }
+    _origPlaySound(type);
+  };
+
+  // MultiPV arrows + user drawn arrows
+  const _origDrawHintArrow = drawHintArrow;
+  drawHintArrow = function() {
+    _origDrawHintArrow();
+    // Draw user arrows
+    userArrows.forEach(ua => {
+      const from = squareCenter(ua.from), to = squareCenter(ua.to);
+      const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", from.x + ux * 16); line.setAttribute("y1", from.y + uy * 16);
+      line.setAttribute("x2", to.x - ux * 20); line.setAttribute("y2", to.y - uy * 20);
+      line.setAttribute("stroke", "#f59e0b"); line.setAttribute("stroke-opacity", "0.85");
+      line.setAttribute("stroke-width", "9"); line.setAttribute("stroke-linecap", "round");
+      arrowLayerEl.appendChild(line);
+    });
+    // Draw premove arrow
+    if (premove) {
+      const from = squareCenter(premove.from), to = squareCenter(premove.to);
+      const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", from.x + ux * 16); line.setAttribute("y1", from.y + uy * 16);
+      line.setAttribute("x2", to.x - ux * 20); line.setAttribute("y2", to.y - uy * 20);
+      line.setAttribute("stroke", "#ef4444"); line.setAttribute("stroke-opacity", "0.85");
+      line.setAttribute("stroke-width", "9"); line.setAttribute("stroke-dasharray", "12 8");
+      line.setAttribute("stroke-linecap", "round");
+      arrowLayerEl.appendChild(line);
+    }
+  };
+
+  // Drag-and-drop & right-click drawing on boardEl
+  let dragState = null;
+  boardEl.addEventListener("contextmenu", (e) => e.preventDefault());
+  boardEl.addEventListener("pointerdown", (e) => {
+    const sqEl = e.target.closest("[data-sq]");
+    if (!sqEl) return;
+    const sq = sqEl.getAttribute("data-sq");
+    if (e.button === 2) {
+      drawStartSq = sq;
+      return;
+    }
+    // Clear user marks on left click
+    if (userArrows.length || userMarks.size) {
+      userArrows = []; userMarks.clear();
+    }
+    if (game.game_over() || flagLost || viewPly !== null) return;
+    const p = game.get(sq);
+    if (!p) return;
+    if (mode === "ai" && p.color !== playerColor) return;
+    if (mode === "self" && p.color !== game.turn()) return;
+
+    const ghost = document.createElement("div");
+    ghost.className = "drag-ghost";
+    ghost.innerHTML = renderPieceHTML(p.color, p.type);
+    ghost.style.left = e.clientX + "px";
+    ghost.style.top = e.clientY + "px";
+    document.body.appendChild(ghost);
+    dragState = { from: sq, piece: p, ghost, moved: false, startX: e.clientX, startY: e.clientY };
+    selected = sq;
+    legalTargets = game.moves({ square: sq, verbose: true });
+    render();
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!dragState) return;
+    if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 6) dragState.moved = true;
+    dragState.ghost.style.left = e.clientX + "px";
+    dragState.ghost.style.top = e.clientY + "px";
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (drawStartSq && e.button === 2) {
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const sqEl = target && target.closest ? target.closest("[data-sq]") : null;
+      const toSq = sqEl ? sqEl.getAttribute("data-sq") : null;
+      if (toSq && toSq !== drawStartSq) {
+        userArrows.push({ from: drawStartSq, to: toSq });
+      } else if (toSq) {
+        if (userMarks.has(toSq)) userMarks.delete(toSq); else userMarks.add(toSq);
+      }
+      drawStartSq = null;
+      render();
+      return;
+    }
+    if (!dragState) return;
+    const ds = dragState;
+    dragState = null;
+    ds.ghost.remove();
+    if (!ds.moved) return;
+
+    const target = document.elementFromPoint(e.clientX, e.clientY);
+    const sqEl = target && target.closest ? target.closest("[data-sq]") : null;
+    const toSq = sqEl ? sqEl.getAttribute("data-sq") : null;
+    if (!toSq || toSq === ds.from) { selected = null; legalTargets = []; render(); return; }
+
+    // Premove if AI turn
+    if (mode === "ai" && game.turn() !== playerColor) {
+      premove = { from: ds.from, to: toSq };
+      selected = null; legalTargets = [];
+      showToast(`Пре-ход: ${ds.from} → ${toSq}`);
+      haptic("light");
+      render();
+      return;
+    }
+
+    const matches = game.moves({ square: ds.from, verbose: true }).filter(m => m.to === toSq);
+    if (matches.length) {
+      if (matches.some(m => m.promotion)) openPromoModal(ds.from, toSq, game.turn());
+      else executeMove({ from: ds.from, to: toSq }, false);
+    } else {
+      selected = null; legalTargets = []; render();
+    }
+  });
+
+  // Patch render to add premove-sq & user-mark classes
+  const _origRender = render;
+  render = function() {
+    _origRender();
+    boardEl.querySelectorAll("[data-sq]").forEach(el => {
+      const sq = el.getAttribute("data-sq");
+      if (premove && (premove.from === sq || premove.to === sq)) el.classList.add("premove-sq");
+      if (userMarks.has(sq)) el.classList.add("user-mark");
+    });
+    drawHintArrow();
+  };
+
+  // Patch executeMove for haptics, special sounds, premove execution, personal puzzles, retry button & saveState
+  const _origExecuteMove = executeMove;
+  executeMove = function(moveCfg, isAi = false) {
+    userArrows = []; userMarks.clear();
+    const resPreview = !isAi ? null : null;
+    const fenBefore = game.fen();
+    _origExecuteMove(moveCfg, isAi);
+    const hist = game.history({ verbose: true });
+    const last = hist[hist.length - 1];
+    if (!last) return;
+    if (game.in_checkmate()) haptic("heavy");
+    else if (game.in_check()) haptic("medium");
+    else if (last.captured) haptic("medium");
+    else haptic("light");
+
+    setTimeout(() => {
+      const q = moveBadges[moveBadges.length - 1];
+      if (q && q.sym === "!!") { playSound("brilliant"); haptic("success"); }
+      else if (q && (q.sym === "??" || q.sym === "?")) {
+        playSound("blunder"); haptic("error");
+        if (last.color === playerColor || mode === "self") {
+          lastErrorPly = hist.length;
+          document.getElementById("retryErrBtn").classList.remove("hidden");
+          if (q.sym === "??") {
+            personalPuzzles.unshift({
+              title: `Ваш зевок (${last.san})`,
+              desc: "Найдите лучший ход вместо ошибки.",
+              fen: fenBefore,
+              solution: "",
+            });
+            personalPuzzles = personalPuzzles.slice(0, 25);
+          }
+        }
+      } else {
+        document.getElementById("retryErrBtn").classList.add("hidden");
+      }
+      saveState();
+      if (isAi && premove && !game.game_over() && game.turn() === playerColor) {
+        const pm = premove; premove = null;
+        const ok = game.moves({ verbose: true }).some(m => m.from === pm.from && m.to === pm.to);
+        if (ok) executeMove({ from: pm.from, to: pm.to }, false);
+        else render();
+      }
+    }, 360);
+  };
+
+  // Retry Blunder button
+  document.getElementById("retryErrBtn").addEventListener("click", () => {
+    if (!lastErrorPly) return;
+    const targetFen = fullFenHistory[lastErrorPly - 1];
+    if (!targetFen) return;
+    clearTimeout(aiTimer);
+    const hist = game.history({ verbose: true });
+    while (game.history().length >= lastErrorPly) {
+      game.undo();
+      moveBadges.pop();
+      evalHistory.pop();
+      moveAccuracies.pop();
+      fullFenHistory.pop();
+    }
+    premove = null; selected = null; legalTargets = []; hintMove = null; viewPly = null;
+    lastEvalCp = evalHistory[evalHistory.length - 1] || 0;
+    document.getElementById("retryErrBtn").classList.add("hidden");
+    render();
+    showToast("Позиция откатана — найдите лучший ход!");
+  });
+
+  // e4 Trainer mode
+  document.getElementById("startE4TrainerBtn").addEventListener("click", () => {
+    e4TrainerMode = true;
+    playerColor = "w";
+    enterGame("ai");
+    executeMove({ from: "e2", to: "e4" }, false);
+    showToast("Дебютный тренер 1. e4 запущен");
+  });
+
+  // Include personal puzzles in Puzzles mode
+  const _origLoadPuzzle = loadPuzzle;
+  loadPuzzle = function(idx) {
+    const allPuzzles = [...PUZZLES, ...personalPuzzles];
+    const pz = allPuzzles[idx % allPuzzles.length];
+    puzzleIdx = idx % allPuzzles.length;
+    puzzleMode = true;
+    mode = "self";
+    stopClock();
+    game = new Chess(pz.fen);
+    playerColor = game.turn();
+    flipped = (playerColor === "b");
+    fullFenHistory = [game.fen()];
+    viewPly = null; flagLost = null; selected = null; legalTargets = []; hintMove = null;
+    moveBadges = []; evalHistory = [0]; moveAccuracies = []; lastEvalCp = 0; cachedBestBefore = null;
+    startScreen.classList.add("hidden");
+    gameScreen.classList.remove("hidden");
+    document.getElementById("puzzleBar").classList.remove("hidden");
+    document.getElementById("puzzleTitle").textContent = `🧩 ${pz.title}`;
+    document.getElementById("puzzleDesc").textContent = pz.desc;
+    document.getElementById("puzzleStreak").textContent = `🔥 ${puzzleStreak}`;
+    document.getElementById("multiPvBox").classList.add("hidden");
+    render();
+  };
+
+  // Key Moments in Analysis Modal
+  const _origOpenAnalysisModal = openAnalysisModal;
+  openAnalysisModal = function() {
+    _origOpenAnalysisModal();
+    const box = document.getElementById("keyMomentsBox");
+    box.innerHTML = "";
+    const hist = game.history({ verbose: true });
+    const moments = [];
+    moveBadges.forEach((b, i) => {
+      if (b.sym === "??" || b.sym === "?" || b.sym === "!!" || b.sym === "!") {
+        moments.push({ ply: i + 1, san: hist[i]?.san || "", badge: b });
+      }
+    });
+    if (!moments.length) {
+      box.innerHTML = '<div class="text-neutral-500">Критичных переломов пока нет</div>';
+    } else {
+      moments.slice(0, 8).forEach(m => {
+        const btn = document.createElement("button");
+        btn.className = "flex items-center justify-between bg-[#1f1e1b] hover:bg-[#33312d] px-2 py-1 rounded text-left";
+        btn.innerHTML = `<span class="font-bold" style="color:${m.badge.color}">${m.badge.sym} ${Math.ceil(m.ply/2)}. ${m.san}</span><span class="text-[10px] text-neutral-400">Перейти →</span>`;
+        btn.addEventListener("click", () => {
+          viewPly = m.ply;
+          document.getElementById("analysisModal").classList.add("hidden");
+          render();
+        });
+        box.appendChild(btn);
+      });
+    }
+  };
+
+  // Keyboard shortcuts on PC
+  window.addEventListener("keydown", (e) => {
+    if (gameScreen.classList.contains("hidden")) return;
+    if (e.target && (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT")) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); document.getElementById("prevMoveBtn").click(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); document.getElementById("nextMoveBtn").click(); }
+    else if (e.key === "f" || e.key === "F") { e.preventDefault(); document.getElementById("flipBtn").click(); }
+    else if (e.code === "Space") { e.preventDefault(); document.getElementById("hintBtn").click(); }
+  });
+
+  loadState();
+
+  applyVisualSettings(); drawHintArrow();
     });
   });
 
