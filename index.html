@@ -19,6 +19,7 @@
     --accent-dark: #5d9948;
   }
   * { box-sizing: border-box; }
+  button, .menu-card, .seg-btn, .dock-btn { touch-action: manipulation; -webkit-tap-highlight-color: rgba(129,182,76,0.22); }
   body {
     background: var(--bg-main);
     color: #f5f5f5;
@@ -145,15 +146,11 @@
   }
   .bg-\[\#21201d\] {
     background: rgba(22, 25, 32, 0.82) !important;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    -webkit-border: 1px solid rgba(255, 255, 255, 0.08) !important;
   }
   .menu-card {
     background: rgba(22, 25, 32, 0.82) !important;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    -webkit-border: 1px solid rgba(255, 255, 255, 0.08) !important;
     border-radius: 16px !important;
     transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, box-shadow 160ms ease !important;
   }
@@ -195,9 +192,7 @@
     bottom: 6px;
     z-index: 30;
     background: rgba(18, 21, 27, 0.88);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255,255,255,0.1);
+    -webkit-border: 1px solid rgba(255,255,255,0.1);
     border-radius: 16px;
     padding: 6px;
     box-shadow: 0 14px 34px rgba(0,0,0,0.55);
@@ -1958,6 +1953,10 @@
     const tc = TIME_CONTROLS[tcIdx];
     clockSec = { w: tc.base, b: tc.base };
     selected = null; legalTargets = []; hintMove = null; moveBadges = []; evalHistory = [0]; moveAccuracies = []; lastEvalCp = 0; cachedBestBefore = null;
+    puzzleMode = false;
+    document.getElementById("puzzleBar").classList.add("hidden");
+    document.getElementById("multiPvBox").classList.add("hidden");
+    document.getElementById("retryErrBtn").classList.add("hidden");
     startScreen.classList.add("hidden");
     gameScreen.classList.remove("hidden");
     document.getElementById("qualityBadge").style.background = "#3a3834";
@@ -2061,7 +2060,11 @@
     document.getElementById(id).addEventListener("click", () => {
       arrowColor = col;
       ["arrTealBtn","arrGoldBtn","arrGreenBtn"].forEach(k => document.getElementById(k).classList.toggle("active", k === id));
-    
+      applyVisualSettings();
+      drawHintArrow();
+    });
+  });
+
   // ===== PERSISTENCE (localStorage) =====
   const STORAGE_KEY = "chess_studio_pro_v1";
   let premove = null; // { from, to }
@@ -2184,7 +2187,6 @@
   const _origDrawHintArrow = drawHintArrow;
   drawHintArrow = function() {
     _origDrawHintArrow();
-    // Draw user arrows
     userArrows.forEach(ua => {
       const from = squareCenter(ua.from), to = squareCenter(ua.to);
       const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
@@ -2196,7 +2198,6 @@
       line.setAttribute("stroke-width", "9"); line.setAttribute("stroke-linecap", "round");
       arrowLayerEl.appendChild(line);
     });
-    // Draw premove arrow
     if (premove) {
       const from = squareCenter(premove.from), to = squareCenter(premove.to);
       const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
@@ -2211,21 +2212,12 @@
     }
   };
 
-  // Drag-and-drop & right-click drawing on boardEl (fixed for Telegram WebView / iOS)
+  // Drag-and-drop on boardEl (Android WebView safe: no setPointerCapture blocking clicks on child buttons/squares)
   let dragState = null;
 
   function cleanupDrag() {
     if (dragState) {
-      if (dragState.ghost && dragState.ghost.parentNode) {
-        dragState.ghost.remove();
-      }
-      if (typeof dragState.pointerId === "number") {
-        try {
-          if (boardEl.hasPointerCapture && boardEl.hasPointerCapture(dragState.pointerId)) {
-            boardEl.releasePointerCapture(dragState.pointerId);
-          }
-        } catch (e) {}
-      }
+      if (dragState.ghost && dragState.ghost.parentNode) dragState.ghost.remove();
       dragState = null;
     }
     document.querySelectorAll(".drag-ghost").forEach(el => el.remove());
@@ -2250,10 +2242,6 @@
     if (mode === "ai" && p.color !== playerColor) return;
     if (mode === "self" && p.color !== game.turn()) return;
 
-    try {
-      if (boardEl.setPointerCapture) boardEl.setPointerCapture(e.pointerId);
-    } catch (err) {}
-
     const ghost = document.createElement("div");
     ghost.className = "drag-ghost";
     ghost.innerHTML = renderPieceHTML(p.color, p.type);
@@ -2269,15 +2257,12 @@
       startX: e.clientX,
       startY: e.clientY
     };
-    selected = sq;
-    legalTargets = game.moves({ square: sq, verbose: true });
-    render();
   });
 
   window.addEventListener("pointermove", (e) => {
     if (!dragState) return;
     if (typeof dragState.pointerId === "number" && e.pointerId !== dragState.pointerId) return;
-    if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 6) dragState.moved = true;
+    if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 10) dragState.moved = true;
     if (dragState.ghost) {
       dragState.ghost.style.left = e.clientX + "px";
       dragState.ghost.style.top = e.clientY + "px";
@@ -2289,11 +2274,8 @@
       const target = document.elementFromPoint(e.clientX, e.clientY);
       const sqEl = target && target.closest ? target.closest("[data-sq]") : null;
       const toSq = sqEl ? sqEl.getAttribute("data-sq") : null;
-      if (toSq && toSq !== drawStartSq) {
-        userArrows.push({ from: drawStartSq, to: toSq });
-      } else if (toSq) {
-        if (userMarks.has(toSq)) userMarks.delete(toSq); else userMarks.add(toSq);
-      }
+      if (toSq && toSq !== drawStartSq) userArrows.push({ from: drawStartSq, to: toSq });
+      else if (toSq) { if (userMarks.has(toSq)) userMarks.delete(toSq); else userMarks.add(toSq); }
       drawStartSq = null;
       render();
       return;
@@ -2330,46 +2312,8 @@
 
   window.addEventListener("pointerup", finishPointerDrag);
   window.addEventListener("pointercancel", cleanupDrag);
-  boardEl.addEventListener("pointercancel", cleanupDrag);
-  boardEl.addEventListener("lostpointercapture", cleanupDrag);
   window.addEventListener("blur", cleanupDrag);
   document.addEventListener("visibilitychange", () => { if (document.hidden) cleanupDrag(); });
-      } else if (toSq) {
-        if (userMarks.has(toSq)) userMarks.delete(toSq); else userMarks.add(toSq);
-      }
-      drawStartSq = null;
-      render();
-      return;
-    }
-    if (!dragState) return;
-    const ds = dragState;
-    dragState = null;
-    ds.ghost.remove();
-    if (!ds.moved) return;
-
-    const target = document.elementFromPoint(e.clientX, e.clientY);
-    const sqEl = target && target.closest ? target.closest("[data-sq]") : null;
-    const toSq = sqEl ? sqEl.getAttribute("data-sq") : null;
-    if (!toSq || toSq === ds.from) { selected = null; legalTargets = []; render(); return; }
-
-    // Premove if AI turn
-    if (mode === "ai" && game.turn() !== playerColor) {
-      premove = { from: ds.from, to: toSq };
-      selected = null; legalTargets = [];
-      showToast(`Пре-ход: ${ds.from} → ${toSq}`);
-      haptic("light");
-      render();
-      return;
-    }
-
-    const matches = game.moves({ square: ds.from, verbose: true }).filter(m => m.to === toSq);
-    if (matches.length) {
-      if (matches.some(m => m.promotion)) openPromoModal(ds.from, toSq, game.turn());
-      else executeMove({ from: ds.from, to: toSq }, false);
-    } else {
-      selected = null; legalTargets = []; render();
-    }
-  });
 
   // Patch render to add premove-sq & user-mark classes
   const _origRender = render;
@@ -2387,7 +2331,6 @@
   const _origExecuteMove = executeMove;
   executeMove = function(moveCfg, isAi = false) {
     userArrows = []; userMarks.clear();
-    const resPreview = !isAi ? null : null;
     const fenBefore = game.fen();
     _origExecuteMove(moveCfg, isAi);
     const hist = game.history({ verbose: true });
@@ -2435,7 +2378,6 @@
     const targetFen = fullFenHistory[lastErrorPly - 1];
     if (!targetFen) return;
     clearTimeout(aiTimer);
-    const hist = game.history({ verbose: true });
     while (game.history().length >= lastErrorPly) {
       game.undo();
       moveBadges.pop();
@@ -2474,6 +2416,10 @@
     fullFenHistory = [game.fen()];
     viewPly = null; flagLost = null; selected = null; legalTargets = []; hintMove = null;
     moveBadges = []; evalHistory = [0]; moveAccuracies = []; lastEvalCp = 0; cachedBestBefore = null;
+    puzzleMode = false;
+    document.getElementById("puzzleBar").classList.add("hidden");
+    document.getElementById("multiPvBox").classList.add("hidden");
+    document.getElementById("retryErrBtn").classList.add("hidden");
     startScreen.classList.add("hidden");
     gameScreen.classList.remove("hidden");
     document.getElementById("puzzleBar").classList.remove("hidden");
@@ -2525,10 +2471,8 @@
   });
 
   loadState();
-
-  applyVisualSettings(); drawHintArrow();
-    });
-  });
+  applyVisualSettings();
+  drawHintArrow();
 
   document.getElementById("loadPgnBtn").addEventListener("click", async () => {
     const btn = document.getElementById("loadPgnBtn");
@@ -2669,6 +2613,10 @@
     fullFenHistory = [game.fen()];
     viewPly = null; flagLost = null; selected = null; legalTargets = []; hintMove = null;
     moveBadges = []; evalHistory = [0]; moveAccuracies = []; lastEvalCp = 0; cachedBestBefore = null;
+    puzzleMode = false;
+    document.getElementById("puzzleBar").classList.add("hidden");
+    document.getElementById("multiPvBox").classList.add("hidden");
+    document.getElementById("retryErrBtn").classList.add("hidden");
     startScreen.classList.add("hidden");
     gameScreen.classList.remove("hidden");
     document.getElementById("puzzleBar").classList.remove("hidden");
@@ -2707,6 +2655,10 @@
     document.getElementById("fenModal").classList.add("hidden");
     document.getElementById("puzzleBar").classList.add("hidden");
     document.getElementById("multiPvBox").classList.add("hidden");
+    puzzleMode = false;
+    document.getElementById("puzzleBar").classList.add("hidden");
+    document.getElementById("multiPvBox").classList.add("hidden");
+    document.getElementById("retryErrBtn").classList.add("hidden");
     startScreen.classList.add("hidden");
     gameScreen.classList.remove("hidden");
     render();
@@ -2721,5 +2673,26 @@
   initStockfish();
 })();
 </script>
+
+<script>
+(function() {
+  // Android WebView click/touch safety guard
+  try {
+    var s = document.createElement('style');
+    s.textContent = 'button, [role="button"], .menu-card, .seg-btn, .dock-btn { cursor: pointer; -webkit-tap-highlight-color: rgba(129,182,76,0.28); touch-action: manipulation; }';
+    document.head.appendChild(s);
+  } catch (e) {}
+
+  // Ensure overlays/modals never stay invisible-blocking on Android
+  window.addEventListener('DOMContentLoaded', function() {
+    var ids = ['styleModal','analysisModal','fenModal','promoModal'];
+    ids.forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+    });
+  });
+})();
+</script>
+
 </body>
 </html>
