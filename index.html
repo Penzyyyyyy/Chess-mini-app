@@ -231,9 +231,9 @@
   #qualityBadge {
     transition: background-color 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  #gameScreen, #startScreen, #styleModal, #analysisModal, #promoModal, #fenModal {
+  #styleModal, #analysisModal, #promoModal, #fenModal {
     will-change: transform, opacity;
-    animation: fadeSlideIn 220ms cubic-bezier(0.18, 0.9, 0.24, 1);
+    animation: fadeSlideIn 180ms cubic-bezier(0.18, 0.9, 0.24, 1);
   }
   @keyframes fadeSlideIn {
     from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
@@ -2630,8 +2630,8 @@
   document.getElementById("startPuzzlesBtn").addEventListener("click", () => loadPuzzle(puzzleIdx));
   document.getElementById("nextPuzzleBtn").addEventListener("click", () => loadPuzzle(puzzleIdx + 1));
 
-  document.getElementById("startAiBtn").addEventListener("click", () => { puzzleMode = false; document.getElementById("puzzleBar").classList.add("hidden"); document.getElementById("multiPvBox").classList.add("hidden"); });
-  document.getElementById("startSelfBtn").addEventListener("click", () => { puzzleMode = false; document.getElementById("puzzleBar").classList.add("hidden"); document.getElementById("multiPvBox").classList.add("hidden"); });
+  
+  
 
   document.getElementById("startFenBtn").addEventListener("click", () => document.getElementById("fenModal").classList.remove("hidden"));
   document.getElementById("closeFenBtn").addEventListener("click", () => document.getElementById("fenModal").classList.add("hidden"));
@@ -2691,6 +2691,62 @@
       if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
     });
   });
+})();
+</script>
+
+
+<script>
+(function() {
+  function showErr(msg) {
+    try {
+      var t = document.getElementById('toast');
+      if (t) {
+        t.textContent = 'Ошибка: ' + msg;
+        t.style.opacity = '1';
+        clearTimeout(window.__errTimer);
+        window.__errTimer = setTimeout(function(){ t.style.opacity = '0'; }, 4000);
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('error', function(e) {
+    if (e && e.message) showErr(e.message);
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    var r = e && e.reason;
+    showErr((r && r.message) ? r.message : String(r || 'promise'));
+  });
+
+  // Ensure menu buttons reliably open gameScreen even if an earlier listener threw
+  function bindStartFallback(id, modeName) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var downY = 0, downX = 0;
+    el.addEventListener('pointerdown', function(ev) {
+      downX = ev.clientX || 0;
+      downY = ev.clientY || 0;
+    }, { passive: true });
+    el.addEventListener('click', function(ev) {
+      if (Math.hypot((ev.clientX || 0) - downX, (ev.clientY || 0) - downY) > 18) return;
+      var startEl = document.getElementById('startScreen');
+      var gameEl = document.getElementById('gameScreen');
+      if (startEl && gameEl && gameEl.classList.contains('hidden')) {
+        try {
+          if (typeof enterGame === 'function') {
+            enterGame(modeName);
+          } else {
+            startEl.classList.add('hidden');
+            gameEl.classList.remove('hidden');
+          }
+        } catch (e) {
+          startEl.classList.add('hidden');
+          gameEl.classList.remove('hidden');
+        }
+      }
+    });
+  }
+  bindStartFallback('startAiBtn', 'ai');
+  bindStartFallback('startSelfBtn', 'self');
+  bindStartFallback('startE4TrainerBtn', 'ai');
 })();
 </script>
 
