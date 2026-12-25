@@ -277,10 +277,12 @@
     box-shadow: inset 0 0 0 3px rgba(245, 158, 11, 0.85) !important;
     background: rgba(245, 158, 11, 0.28) !important;
   }
+  .chess-grid { touch-action: none; }
   .drag-ghost {
     position: fixed;
     width: 64px; height: 64px;
     pointer-events: none;
+    touch-action: none;
     z-index: 9999;
     transform: translate(-50%, -50%) scale(1.16);
     filter: drop-shadow(0 10px 18px rgba(0,0,0,0.55));
@@ -401,6 +403,27 @@
     0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
     100% { transform: translateY(360px) rotate(520deg); opacity: 0; }
   }
+
+  /* MODERN_UI_V3 */
+  .menu-card {
+    background: linear-gradient(145deg, rgba(28, 32, 42, 0.9), rgba(18, 21, 28, 0.85)) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .menu-card:hover {
+    transform: translateY(-1px);
+  }
+  .bottom-dock {
+    background: linear-gradient(180deg, rgba(24, 28, 36, 0.94), rgba(15, 18, 24, 0.96)) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  }
+  #historyBox button {
+    border-radius: 7px !important;
+    transition: background-color 120ms ease, transform 90ms ease;
+  }
+  #historyBox button:active {
+    transform: scale(0.95);
+  }
+
 </style>
 </head>
 <body class="min-h-screen flex flex-col items-center px-1 py-1.5">
@@ -861,25 +884,61 @@
   let flagLost = null;
 
   const OPENINGS = [
+    // 1. e4 e5
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1b5","a7a6","b5a4","g8f6","e1g1"], name: "Испанская партия: система Морфи", plan: "Белые завершают развитие и готовят d4/Re1. Чёрные выбирают между закрытым (Be7) и открытым (Nxe4) вариантами." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1b5","a7a6","b5a4","g8f6"], name: "Испанская партия: защита Морфи", plan: "Классический ответ на слона b5 — давление на центр и подготовка хода b5." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1b5","g8f6"], name: "Берлинская защита", plan: "Очень надёжная контратака чёрных; в эндшпиле после размена ферзей борьба идёт за каждую пешку." },
     { seq: ["e2e4","e7e5","g1f3","b8c6","f1b5"], name: "Испанская партия (Руй Лопес)", plan: "Давление на коня c6 и центр. Рокировка, c3 и d4 — классическая борьба за пространство." },
-    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4","f8c5"], name: "Итальянская партия", plan: "Контроль поля f7, спокойное развитие (c3, d3) и подготовка атаки на королевском фланге." },
-    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4"], name: "Итальянская партия", plan: "Прицел на слабое поле f7. Старайтесь быстрее рокировать и занять центр пешками c3+d4." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4","f8c5","c2c3","g8f6","d2d4"], name: "Итальянская партия: центр белых", plan: "Белые взрывают центр d4; чёрные должны точно определить судьбу напряжения в центре." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4","f8c5","b2b4"], name: "Гамбит Эванса", plan: "Острая дебютная жертва пешки ради захвата центра и темпов атаки на королевском фланге." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4","f8c5"], name: "Итальянская партия (Тихое начало)", plan: "Контроль поля f7, спокойное развитие (c3, d3) и подготовка атаки на королевском фланге." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","f1c4","g8f6"], name: "Защита двух коней", plan: "Динамичный ответ чёрных: возможны острые варианты с Ng5 или d4." },
+    { seq: ["e2e4","e7e5","g1f3","b8c6","d2d4","e5d4","f3d4"], name: "Шотландская партия", plan: "Раннее вскрытие центра и активная игра фигур с обеих сторон." },
+    { seq: ["e2e4","e7e5","g1f3","g8f6","f3e5","d7d6","e5f3","f6e4"], name: "Русская партия: классический вариант", plan: "Симметричное равновесие с упором на точную технику и эндшпиль." },
     { seq: ["e2e4","e7e5","g1f3","g8f6"], name: "Русская партия (Петрова)", plan: "Солидный контратакующий дебют за чёрных. После Nxe5 не забывайте d6 прежде чем бить e4." },
+    { seq: ["e2e4","e7e5","f2f4","e5f4","g1f3"], name: "Королевский гамбит: принятый", plan: "Борьба за контроль над центром и быструю атаку на короля чёрных." },
     { seq: ["e2e4","e7e5","f2f4"], name: "Королевский гамбит", plan: "Острая жертва пешки ради быстрого вскрытия линии f и атаки на короля." },
-    { seq: ["e2e4","c7c5","g1f3","d7d6","d2d4"], name: "Сицилианская защита (открытая)", plan: "Чёрные борются за асимметрию и контригру на ферзевом фланге (линия c). Белые — за атаку на короля." },
+    { seq: ["e2e4","e7e5","b1c3","g8f6","g2g3"], name: "Венская партия", plan: "Гибкое начало с идеей f4 или фианкетто слона на g2." },
+    { seq: ["e2e4","e7e5"], name: "Открытый дебют (1. e4 e5)", plan: "Классическая борьба за центр и быстрое развитие лёгких фигур." },
+
+    // Sicilian Defense
+    { seq: ["e2e4","c7c5","g1f3","d7d6","d2d4","c5d4","f3d4","g8f6","b1c3","a7a6"], name: "Сицилианская защита: Найдорф", plan: "Самый глубокий и острый вариант: чёрные готовят e5 или b5 и создают контригру." },
+    { seq: ["e2e4","c7c5","g1f3","d7d6","d2d4","c5d4","f3d4","g8f6","b1c3","g7g6"], name: "Сицилианская защита: Дракон", plan: "Фланкетто слона g7 нацелено на длинную диагональ; часто возникают разносторонние рокировки." },
+    { seq: ["e2e4","c7c5","g1f3","b8c6","d2d4","c5d4","f3d4","g8f6","b1c3","e7e5"], name: "Сицилианская защита: Свешников", plan: "Динамичный отказ от пешки d5 ради активной игры фигур и контроля поля d4." },
+    { seq: ["e2e4","c7c5","g1f3","e7e6","d2d4","c5d4","f3d4"], name: "Сицилианская защита: Схевенинген / Трёхпешечный центр", plan: "Прочный пешечный комплекс e6+d6 с гибкими планами." },
+    { seq: ["e2e4","c7c5","c2c3"], name: "Сицилианская защита: вариант Алапина", plan: "Белые строят крепкий центр d4 и избегают главных теоретических ветвей Найдорфа." },
+    { seq: ["e2e4","c7c5","g1f3","d7d6","d2d4"], name: "Сицилианская защита (открытая)", plan: "Чёрные борются за асимметрию и контригру на ферзевом фланге (линия c)." },
     { seq: ["e2e4","c7c5"], name: "Сицилианская защита", plan: "Борьба за центр с фланга: не отдавайте поле d5 без компенсации и развивайте фигуры активно." },
-    { seq: ["e2e4","e7e6"], name: "Французская защита", plan: "Крепкий центр d5. Чёрные подрывают цепь ходами c5 и f6; белые часто атакуют на королевском фланге." },
+
+    // Caro-Kann & French & Pirc & Modern
+    { seq: ["e2e4","c7c6","d2d4","d7d5","b1c3","d5e4","c3e4","c8f5"], name: "Защита Каро-Канн: классика", plan: "Чёрные успевают вывести слона на f5 до закрытия цепи e6." },
+    { seq: ["e2e4","c7c6","d2d4","d7d5","e4e5","c8f5"], name: "Защита Каро-Канн: продвижение", plan: "Пространственное преимущество белых против крепкой структуры чёрных." },
     { seq: ["e2e4","c7c6"], name: "Защита Каро-Канн", plan: "Очень надёжное начало: подготовьте d5 без запирания белопольного слона c8." },
-    { seq: ["e2e4","d7d5"], name: "Скандинавская защита", plan: "Быстрое вскрытие центра. Белые получают темп на ферзе, чёрные стремятся к простому развитию." },
+    { seq: ["e2e4","e7e6","d2d4","d7d5","b1c3","g8f6","e4e5","f6d7"], name: "Французская защита: Винáвер / классика", plan: "Напряжённая борьба за центр; ключевой ход для чёрных — подрыв c5." },
+    { seq: ["e2e4","e7e6","d2d4","d7d5","e4d5","e6d5"], name: "Французская защита: разменный вариант", plan: "Симметричная позиция с акцентом на точную игру фигур и эндшпиль." },
+    { seq: ["e2e4","e7e6"], name: "Французская защита", plan: "Крепкий центр d5. Чёрные подрывают цепь ходами c5 и f6." },
+    { seq: ["e2e4","d7d5","e4d5","d8d5","b1c3","d5a5"], name: "Скандинавская защита", plan: "Быстрое вскрытие центра. Белые получают темп на ферзе, чёрные стремятся к простому развитию." },
+    { seq: ["e2e4","d7d5"], name: "Скандинавская защита", plan: "Ранний удар по центру e4." },
+    { seq: ["e2e4","d7d6","d2d4","g8f6","b1c3","g7g6"], name: "Защита Пирца — Уфимцева", plan: "Гипермодернистская защита с провокацией центра и последующим подрывом c5/e5." },
     { seq: ["e2e4","g7g6"], name: "Современная защита", plan: "Фианкетто слона на g7 с давлением на длинную диагональ и центр." },
+
+    // 1. d4 lines
+    { seq: ["d2d4","d7d5","c2c4","e7e6","b1c3","g8f6","c1g5"], name: "Ферзевый гамбит: ортодоксальная защита", plan: "Классическая борьба за центр и контроль над полем e5." },
+    { seq: ["d2d4","d7d5","c2c4","c7c6","g1f3","g8f6","b1c3","d5c4"], name: "Славянская защита", plan: "Чёрные сохраняют слона c8 и укрепляют центр пешкой c6." },
     { seq: ["d2d4","d7d5","c2c4","e7e6"], name: "Ферзевый гамбит (отказанный)", plan: "Позиционная борьба за центр c4/d5. Развивайте коней и слонов перед вскрытием линий." },
-    { seq: ["d2d4","d7d5","c2c4","d5c4"], name: "Принятый ферзевый гамбит", plan: "Чёрные временно берут пешку, но белые быстро отыгрывают её и захватывают центр (e4, Bxc4)." },
+    { seq: ["d2d4","d7d5","c2c4","d5c4"], name: "Принятый ферзевый гамбит", plan: "Чёрные временно берут пешку, но белые быстро отыгрывают её и захватывают центр." },
     { seq: ["d2d4","d7d5","c2c4"], name: "Ферзевый гамбит", plan: "Классическая попытка отвлечь пешку d5 и построить мощный пешечный центр." },
-    { seq: ["d2d4","d7d5","c1f4"], name: "Лондонская система", plan: "Простая и крепкая схема: слон f4, e3, c3, Bd3, Nbd2. Отлично подходит для спокойной игры." },
-    { seq: ["d2d4","g8f6","c2c4","g7g6"], name: "Староиндийская защита", plan: "Острая контратакующая схема: чёрные дают белым центр, чтобы затем подорвать его e5 или c5." },
-    { seq: ["d2d4","g8f6","c2c4","e7e6"], name: "Защита Нимцовича / Новоиндийская", plan: "Гибкий контроль центра фигурами, без раннего продвижения пешки d5." },
+    { seq: ["d2d4","d7d5","c1f4","g8f6","e2e3"], name: "Лондонская система", plan: "Простая и крепкая схема: слон f4, e3, c3, Bd3, Nbd2." },
+    { seq: ["d2d4","d7d5","c1f4"], name: "Лондонская система", plan: "Надёжное развитие без ранних шаблонностей." },
+    { seq: ["d2d4","g8f6","c2c4","g7g6","b1c3","f8g7","e2e4","d7d6"], name: "Староиндийская защита", plan: "Острая контратакующая схема: чёрные дают белым центр, чтобы затем подорвать его e5 или c5." },
+    { seq: ["d2d4","g8f6","c2c4","e7e6","b1c3","f8b4"], name: "Защита Нимцовича", plan: "Связка коня c3 и борьба за контроль над полем e4." },
+    { seq: ["d2d4","g8f6","c2c4","e7e6","g1f3","b7b6"], name: "Новоиндийская защита", plan: "Контроль центра через длинную диагональ a1-h8." },
     { seq: ["d2d4","f7f5"], name: "Голландская защита", plan: "Активный контроль поля e4 и планы атаки на королевском фланге." },
+
+    // Flank openings
+    { seq: ["c2c4","e7e5","b1c3","g8f6","g1f3","b8c6"], name: "Английское начало: обращённая сицилианская", plan: "Симметричное напряжение в центре с гибкими перестановками." },
     { seq: ["c2c4"], name: "Английское начало", plan: "Фланговый контроль поля d5. Часто переходит в сицилианскую с лишним темпом." },
+    { seq: ["g1f3","d7d5","c2c4"], name: "Дебют Рети", plan: "Гибкое развитие с ударом по центру d5 с фланга." },
     { seq: ["g1f3"], name: "Дебют Рети", plan: "Гибкое развитие без ранних пешечных обязательств — контроль центра фигурами." },
   ];
 
@@ -2152,8 +2211,26 @@
     }
   };
 
-  // Drag-and-drop & right-click drawing on boardEl
+  // Drag-and-drop & right-click drawing on boardEl (fixed for Telegram WebView / iOS)
   let dragState = null;
+
+  function cleanupDrag() {
+    if (dragState) {
+      if (dragState.ghost && dragState.ghost.parentNode) {
+        dragState.ghost.remove();
+      }
+      if (typeof dragState.pointerId === "number") {
+        try {
+          if (boardEl.hasPointerCapture && boardEl.hasPointerCapture(dragState.pointerId)) {
+            boardEl.releasePointerCapture(dragState.pointerId);
+          }
+        } catch (e) {}
+      }
+      dragState = null;
+    }
+    document.querySelectorAll(".drag-ghost").forEach(el => el.remove());
+  }
+
   boardEl.addEventListener("contextmenu", (e) => e.preventDefault());
   boardEl.addEventListener("pointerdown", (e) => {
     const sqEl = e.target.closest("[data-sq]");
@@ -2163,7 +2240,7 @@
       drawStartSq = sq;
       return;
     }
-    // Clear user marks on left click
+    cleanupDrag();
     if (userArrows.length || userMarks.size) {
       userArrows = []; userMarks.clear();
     }
@@ -2173,13 +2250,25 @@
     if (mode === "ai" && p.color !== playerColor) return;
     if (mode === "self" && p.color !== game.turn()) return;
 
+    try {
+      if (boardEl.setPointerCapture) boardEl.setPointerCapture(e.pointerId);
+    } catch (err) {}
+
     const ghost = document.createElement("div");
     ghost.className = "drag-ghost";
     ghost.innerHTML = renderPieceHTML(p.color, p.type);
     ghost.style.left = e.clientX + "px";
     ghost.style.top = e.clientY + "px";
     document.body.appendChild(ghost);
-    dragState = { from: sq, piece: p, ghost, moved: false, startX: e.clientX, startY: e.clientY };
+    dragState = {
+      from: sq,
+      piece: p,
+      ghost,
+      pointerId: e.pointerId,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY
+    };
     selected = sq;
     legalTargets = game.moves({ square: sq, verbose: true });
     render();
@@ -2187,18 +2276,64 @@
 
   window.addEventListener("pointermove", (e) => {
     if (!dragState) return;
+    if (typeof dragState.pointerId === "number" && e.pointerId !== dragState.pointerId) return;
     if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) > 6) dragState.moved = true;
-    dragState.ghost.style.left = e.clientX + "px";
-    dragState.ghost.style.top = e.clientY + "px";
-  });
+    if (dragState.ghost) {
+      dragState.ghost.style.left = e.clientX + "px";
+      dragState.ghost.style.top = e.clientY + "px";
+    }
+  }, { passive: true });
 
-  window.addEventListener("pointerup", (e) => {
-    if (drawStartSq && e.button === 2) {
+  function finishPointerDrag(e) {
+    if (drawStartSq && e && e.button === 2) {
       const target = document.elementFromPoint(e.clientX, e.clientY);
       const sqEl = target && target.closest ? target.closest("[data-sq]") : null;
       const toSq = sqEl ? sqEl.getAttribute("data-sq") : null;
       if (toSq && toSq !== drawStartSq) {
         userArrows.push({ from: drawStartSq, to: toSq });
+      } else if (toSq) {
+        if (userMarks.has(toSq)) userMarks.delete(toSq); else userMarks.add(toSq);
+      }
+      drawStartSq = null;
+      render();
+      return;
+    }
+    if (!dragState) return;
+    if (e && typeof dragState.pointerId === "number" && e.pointerId !== dragState.pointerId) return;
+
+    const ds = dragState;
+    cleanupDrag();
+    if (!ds.moved) return;
+
+    const target = e ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    const sqEl = target && target.closest ? target.closest("[data-sq]") : null;
+    const toSq = sqEl ? sqEl.getAttribute("data-sq") : null;
+    if (!toSq || toSq === ds.from) { selected = null; legalTargets = []; render(); return; }
+
+    if (mode === "ai" && game.turn() !== playerColor) {
+      premove = { from: ds.from, to: toSq };
+      selected = null; legalTargets = [];
+      showToast(`Пре-ход: ${ds.from} → ${toSq}`);
+      haptic("light");
+      render();
+      return;
+    }
+
+    const matches = game.moves({ square: ds.from, verbose: true }).filter(m => m.to === toSq);
+    if (matches.length) {
+      if (matches.some(m => m.promotion)) openPromoModal(ds.from, toSq, game.turn());
+      else executeMove({ from: ds.from, to: toSq }, false);
+    } else {
+      selected = null; legalTargets = []; render();
+    }
+  }
+
+  window.addEventListener("pointerup", finishPointerDrag);
+  window.addEventListener("pointercancel", cleanupDrag);
+  boardEl.addEventListener("pointercancel", cleanupDrag);
+  boardEl.addEventListener("lostpointercapture", cleanupDrag);
+  window.addEventListener("blur", cleanupDrag);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cleanupDrag(); });
       } else if (toSq) {
         if (userMarks.has(toSq)) userMarks.delete(toSq); else userMarks.add(toSq);
       }
